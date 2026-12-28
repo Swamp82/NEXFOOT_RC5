@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXFOOT RC-5 Controller - Swamp Guitar Gear</title>
+<link rel="icon" type="image/png" href="icon.png">
+<meta name="description" content="Unofficial firmware that turns a LIVTRA Nexfoot into a foot controller for the BOSS RC-5 Loop Station.">
+<meta name="theme-color" content="#000000">
+<style>
+:root{color-scheme:dark;--ink:#fff;--dim:#a3a3a3;--line:#2b2b2b;--panel:#0d0d0d;--amber:#ff8e00}
+*{box-sizing:border-box}
+html{background:#000}
+body{margin:0;background:#000;color:var(--ink);font:17px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:66rem;margin:0 auto;padding:clamp(2rem,6vw,5rem) clamp(1.1rem,4vw,2.5rem) 4rem}
+h1{font-size:clamp(2.2rem,5.4vw,3.7rem);line-height:1.04;letter-spacing:-.03em;font-weight:700;margin:0 0 1.2rem;text-wrap:balance}
+h2{font-size:clamp(1.5rem,3vw,2rem);line-height:1.15;letter-spacing:-.02em;margin:0 0 1.25rem}
+h3{font-size:1.05rem;margin:0 0 .3rem}
+p{margin:0 0 1rem;max-width:62ch}.dim{color:var(--dim)}
+a{color:var(--ink);text-underline-offset:.2em}
+a:focus-visible{outline:3px solid var(--amber);outline-offset:4px}
+section{border-top:1px solid var(--line);margin-top:clamp(3rem,7vw,5rem);padding-top:clamp(2rem,4vw,3rem)}
+.menu{position:sticky;top:0;z-index:5;background:#000;border-bottom:1px solid var(--line)}
+.menu nav{max-width:66rem;margin:0 auto;padding:0 clamp(1.1rem,4vw,2.5rem);display:flex;flex-wrap:wrap;justify-content:space-between;column-gap:2rem}
+.menu div{display:flex;flex-wrap:wrap;column-gap:clamp(1.1rem,3vw,1.8rem)}
+.menu a{padding:.85rem 0;color:var(--dim);text-decoration:none;font-size:.98rem;white-space:nowrap;border-bottom:3px solid transparent}
+.menu a:hover{color:#fff}
+.menu a[aria-current]{color:#fff;font-weight:700;border-color:var(--amber)}
+section[id]{scroll-margin-top:3.4rem}
+.brand{display:flex;align-items:center;gap:clamp(.9rem,2.4vw,1.5rem);margin-bottom:clamp(2.2rem,5vw,3.6rem)}
+.brand img{width:clamp(84px,13vw,132px);height:auto;flex:none}
+.brand p{margin:0;font-size:clamp(1.3rem,3.6vw,2.1rem);font-weight:700;letter-spacing:.01em;line-height:1.15;text-transform:uppercase}
+.brand svg{height:clamp(28px,4.4vw,42px);width:auto;margin-left:auto}
+.hero{display:grid;grid-template-columns:1fr 1.05fr;gap:clamp(2rem,5vw,4rem);align-items:center}
+.lead{font-size:1.15rem;color:#d6d6d6}
+.screen{margin:0;background:#000;border:1px solid #3a3a3a;border-radius:18px;padding:clamp(.9rem,2.2vw,1.5rem);box-shadow:0 0 90px rgba(255,142,0,.13)}
+.screen img{display:block;width:100%;height:auto;image-rendering:pixelated}
+.get{display:flex;flex-wrap:wrap;gap:1rem 1.6rem;align-items:center;margin:1.8rem 0 1.1rem}
+.btn{background:var(--amber);color:#000;padding:.9rem 1.5rem;border-radius:10px;font-weight:700;text-decoration:none}
+.btn:hover{background:#ffa733}
+.ghost{display:inline-block;background:#000;color:#fff;border:2px solid var(--amber);padding:calc(.9rem - 2px) 1.5rem}.give .ghost{margin-top:.4rem}
+.ghost:hover{background:var(--amber);color:#000}
+#version{font-size:.9rem;margin:0}
+code{font:0.85em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.note{border:1px solid #6b3c00;background:#160c00;border-radius:12px;padding:1rem 1.25rem;margin-top:2.5rem}
+.note p{margin:0;max-width:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.5rem,4vw,3rem)}
+.pair .screen{box-shadow:none;margin-bottom:1.1rem;padding:.9rem;border-radius:14px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:.55rem 1.4rem;margin:2.2rem 0 0}
+.keys dt{font-weight:600}.keys dd{margin:0;color:#d6d6d6}
+ol{margin:0;padding-left:1.4rem;max-width:62ch}li{margin:.65rem 0;padding-left:.35rem}li::marker{color:var(--amber);font-weight:700}
+details{border:1px solid var(--line);border-radius:12px;background:var(--panel);margin-top:1rem;padding:0 1.25rem}
+summary{cursor:pointer;padding:1rem 0;font-weight:600}
+summary:focus-visible{outline:3px solid var(--amber);outline-offset:4px}
+details>:last-child{margin-bottom:1.25rem}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:.55rem 1rem .55rem 0;border-bottom:1px solid var(--line)}
+footer{border-top:1px solid var(--line);margin-top:4rem;padding-top:1.5rem;font-size:.92rem}
+@media(max-width:46rem){.menu{position:static}.menu a{padding:.65rem 0}section[id]{scroll-margin-top:0}.brand svg{display:none}.hero,.pair{grid-template-columns:1fr}.keys{grid-template-columns:1fr;gap:.1rem}.keys dd{margin-bottom:.8rem}}
+</style>
+</head>
+<body id="top">
+<div class="menu"><nav aria-label="Main menu">
+<div>
+<a href="https://swampguitargear.github.io/NEXFOOT_MMP/">Mustang Micro Plus</a>
+<a href="https://swampguitargear.github.io/NEXFOOT_8StepController/">8-Step Program</a>
+<a href="#top" aria-current="page">BOSS RC-5</a>
+</div>
+<div>
+<a href="#connect">Set up</a>
+<a href="#manual">Manual</a>
+<a href="#install">Install</a>
+<a href="#donate-section">Donate</a>
+</div>
+</nav></div>
+<main>
+<header class="brand">
+<img src="logo.png" width="400" height="400" alt="Swamp Guitar Gear logo: a guitar pick with a tree of circuit traces">
+<p>Swamp Guitar Gear</p>
+<svg viewBox="0 0 141 64" aria-hidden="true"><rect x="0" y="28" width="6" height="8" fill="#ff9100"/><rect x="9" y="23" width="6" height="18" fill="#ff9100"/><rect x="18" y="16" width="6" height="32" fill="#ff9100"/><rect x="27" y="22" width="6" height="20" fill="#ff9100"/><rect x="36" y="12" width="6" height="40" fill="#4ab2ff"/><rect x="45" y="2" width="6" height="60" fill="#4ab2ff"/><rect x="54" y="14" width="6" height="36" fill="#4ab2ff"/><rect x="63" y="6" width="6" height="52" fill="#4ab2ff"/><rect x="72" y="0" width="6" height="64" fill="#39e664"/><rect x="81" y="11" width="6" height="42" fill="#39e664"/><rect x="90" y="4" width="6" height="56" fill="#39e664"/><rect x="99" y="17" width="6" height="30" fill="#39e664"/><rect x="108" y="10" width="6" height="44" fill="#f7df31"/><rect x="117" y="21" width="6" height="22" fill="#f7df31"/><rect x="126" y="25" width="6" height="14" fill="#f7df31"/><rect x="135" y="29" width="6" height="6" fill="#f7df31"/></svg>
+</header>
+<div class="hero">
+<div>
+<h1>Your Nexfoot, made for the BOSS <span style="white-space:nowrap">RC-5</span></h1>
+<p class="lead">Choose any of the 99 memories with your feet, record, play and stop the loop, undo it, clear it, and run the rhythm. All it needs is a MIDI cable and one short setup.</p>
+<div class="get">
+<a class="btn" id="app" href="firmware/NEXFOOT-RC5-Updater.exe">Download the Windows updater</a>
+<a class="btn ghost" href="https://paypal.me/dfesteves" target="_blank" rel="noopener noreferrer">Donate with PayPal</a>
+</div>
+<p class="dim" style="font-size:.95rem">Blocked by Windows or your antivirus? <a href="#noexe">Use the version without an .exe</a>.</p>
+<p class="dim" id="version" role="status">Checking the latest version…</p>
+</div>
+<figure class="screen"><img src="screen-memory.png" width="320" height="176" alt="The pedal's screen: memory 27 in large red digits, with down, up, undo and play above the footswitches"></figure>
+</div>
+
+<div class="note"><p><strong>Not tried on a real RC-5 yet.</strong> It follows BOSS's published MIDI information and users' reports. This is unofficial firmware, so you install it at your own risk.</p></div>
+
+<section id="connect">
+<h2>Set up</h2>
+<ol>
+<li>Connect the Nexfoot's <strong>MIDI OUT</strong> to the RC-5's <strong>MIDI IN</strong>. Both are 3.5 mm. Use a <strong>TRS type A</strong> MIDI cable.</li>
+<li>On the RC-5, press <strong>SETUP</strong> and open <strong>CONTROL</strong>. Give the eight controllers the functions in this table. They are all OFF from the factory, and you only do this once.</li>
+<li>Press A on the Nexfoot. The RC-5 goes to memory 1. Both start on MIDI channel 1.</li>
+</ol>
+<div class="scroll" style="margin-top:1.4rem"><table>
+<thead><tr><th scope="col">RC-5 setting</th><th scope="col">Choose</th><th scope="col">On the Nexfoot</th></tr></thead>
+<tbody>
+<tr><td>CC#80 FUNC</td><td>TRK PLY/STP</td><td>D</td></tr>
+<tr><td>CC#81 FUNC</td><td>TRK CLEAR</td><td>Hold C, then A</td></tr>
+<tr><td>CC#82 FUNC</td><td>TRK UND/RED</td><td>C</td></tr>
+<tr><td>CC#83 FUNC</td><td>RHYTHM P/S</td><td>Controls: A</td></tr>
+<tr><td>CC#84 FUNC</td><td>TAP TEMPO</td><td>Controls: B</td></tr>
+<tr><td>CC#85 FUNC</td><td>TRK LEVEL1</td><td>Knob 2 and expression pedal</td></tr>
+<tr><td>CC#86 FUNC</td><td>RHYTHM LEV1</td><td>Knob 3</td></tr>
+<tr><td>CC#87 FUNC</td><td>PATTERN</td><td>Knob 4</td></tr>
+</tbody></table></div>
+<p class="dim" style="margin-top:1rem">The names can differ a little between RC-5 versions. Memories work without this table.</p>
+<details><summary>Memories change, but the other controls do nothing</summary><p>The controllers aren't assigned yet. Check the table above, on the RC-5 itself.</p></details>
+<details><summary>Nothing happens on the RC-5</summary><p>Check the cable first: 3.5 mm MIDI cables come in type A and type B, and the wrong one stays silent. Push both plugs fully in, and use MIDI IN on the RC-5.</p>
+<p>Then check the channel. In the RC-5's SETUP, under MIDI, set <strong>RX CTL CH</strong> to the channel on the Nexfoot's screen, or <strong>OMNI</strong> to ON.</p></details>
+</section>
+
+<section id="manual">
+<h2>Manual</h2>
+<p class="dim">The switches are A, B, C and D from left to right. The tiles on the pedal's screen always say what they do.</p>
+<div class="note" style="margin:0 0 2rem"><p><strong>Overdub stays on the RC-5.</strong> Its MIDI functions don't include overdub, so no MIDI controller can start one. Use the RC-5's own pedal for that.</p></div>
+<div class="pair">
+<div>
+<figure class="screen"><img src="screen-memory.png" width="320" height="176" alt="Memory 27 sent"></figure>
+<h3>Play</h3>
+<p class="dim">Red digits show the memory the pedal sent last. D records, plays and stops.</p>
+</div>
+<div>
+<figure class="screen"><img src="screen-browse.png" width="320" height="176" alt="Memory 42 in amber digits: press A to load, or B to go back"></figure>
+<h3>Choose first, load later</h3>
+<p class="dim">Turn knob 1. Amber digits aren't loaded until you press A.</p>
+</div>
+<div>
+<figure class="screen"><img src="screen-start.png" width="320" height="176" alt="Memory 01 in amber digits after switching on: press A to load"></figure>
+<h3>Switching on</h3>
+<p class="dim">The pedal sends nothing until you press a switch. D already works.</p>
+</div>
+<div>
+<figure class="screen"><img src="screen-clear.png" width="320" height="176" alt="Clear the loop of memory 27: press A to clear, or B to go back"></figure>
+<h3>Clear</h3>
+<p class="dim">Hold C, then press A. B keeps the loop.</p>
+</div>
+<div>
+<figure class="screen"><img src="screen-level.png" width="320" height="176" alt="Memory 27 with loop level 85 beside it"></figure>
+<h3>Levels and pattern</h3>
+<p class="dim">Knobs 2, 3 and 4 control loop level, rhythm level and rhythm pattern.</p>
+</div>
+<div>
+<figure class="screen"><img src="screen-controls.png" width="320" height="176" alt="Memory 27, loop level 85, rhythm level 44 and pattern 14, with rhythm, tap, back and play on the switches"></figure>
+<h3>Controls</h3>
+<p class="dim">Press A and B together for the rhythm and tap tempo.</p>
+</div>
+<div>
+<figure class="screen"><img src="screen-channel.png" width="320" height="176" alt="MIDI channel 10 in blue digits, with channel down and up on the first two switches"></figure>
+<h3>MIDI channel</h3>
+<p class="dim">Press the edit button, choose with A, B or knob 1, and press edit again to save.</p>
+</div>
+</div>
+<dl class="keys">
+<dt>A</dt><dd>Memory down. Hold it for a second to go down ten.</dd>
+<dt>B</dt><dd>Memory up. Hold it for a second to go up ten.</dd>
+<dt>C</dt><dd>Undo, and again for redo</dd>
+<dt>Hold C for a second</dt><dd>Clear the loop. Press A to clear or B to cancel. It cancels by itself after 10 seconds.</dd>
+<dt>D</dt><dd>Start or stop the loop, on every screen. In an empty memory it records first, then plays.</dd>
+<dt>Turn knob 1</dt><dd>Choose a memory without loading it. A loads it and B goes back. If you do neither, it goes back by itself after 8 seconds.</dd>
+<dt>Turn knobs 2, 3 and 4</dt><dd>Loop level, rhythm level and rhythm pattern. Some pattern numbers aren't used by the RC-5.</dd>
+<dt>Expression pedal</dt><dd>Loop level, like knob 2. It starts once you move it.</dd>
+<dt>A and B together</dt><dd>Opens Controls. There, <strong>A</strong> starts and stops the rhythm, <strong>B</strong> is tap tempo and <strong>C</strong> goes back.</dd>
+<dt>Edit button</dt><dd>MIDI channel, 1 to 16</dd>
+<dt>Hold the edit button for 3 seconds</dt><dd>Leaves for the normal Nexfoot screens and settings. Switch the pedal off and on to come back.</dd>
+</dl>
+<p class="dim" style="margin-top:1.6rem">The pedal shows what it sent, not what the RC-5 is doing, so changes made on the RC-5 itself don't appear. It can't read the RC-5's levels either: after loading a memory, the first turn of a level knob starts from the middle and the pattern from the first, so the sound can jump.</p>
+<details><summary>MIDI messages it sends</summary>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Message</th><th scope="col">For</th></tr></thead>
+<tbody>
+<tr><td>Program Change 1–99 (sent as 0–98)</td><td>Memory 1–99</td></tr>
+<tr><td>CC 80–84, value 127 and then 0</td><td>Play/stop, clear, undo/redo, rhythm, tap</td></tr>
+<tr><td>CC 85 / 86, value 0–127</td><td>Loop level / rhythm level</td></tr>
+<tr><td>CC 87, value 0–74</td><td>Rhythm pattern</td></tr>
+</tbody></table></div></details>
+</section>
+
+<section id="install">
+<h2>Install</h2>
+<ol>
+<li>Switch the pedal off and connect it to your PC by USB. Disconnect other Nexfoot pedals.</li>
+<li>Run the updater and allow administrator access, which it needs to reach the pedal. Windows may warn that the publisher is unknown, because the app isn't signed.</li>
+<li>Hold the pedal's power button for two seconds while it starts. The screen stays dark in update mode.</li>
+<li>When the updater says the pedal is compatible, press <strong>INSTALL</strong>. If you started an older updater, it first offers to open this page for the new version. Don't unplug it until you see <strong>Done</strong>.</li>
+<li>If the screen stays dark after installing, unplug the USB cable and switch the pedal on with a short press. With USB connected, holding the button opens update mode again.</li>
+</ol>
+<details id="noexe">
+<summary>Windows or your antivirus blocks the updater</summary>
+<p>The updater is new, isn't signed and asks for administrator access. Antivirus programs often stop programs like that, but a warning can also be right, so don't switch your protection off. Use the same updater as plain scripts instead:</p>
+<ol>
+<li>Install Python from <a href="https://www.python.org/downloads/">python.org</a>.</li>
+<li>Download <a href="firmware/NEXFOOT-RC5-Updater-no-exe.zip">the version without an .exe</a>, right-click it and choose <strong>Extract All</strong>.</li>
+<li>In the extracted folder, double-click <strong>START-UPDATER.bat</strong> and allow administrator access. The same updater window opens.</li>
+</ol>
+</details>
+<details>
+<summary>The updater can't find the pedal, or Windows shows "Unknown USB Device"</summary>
+<ol>
+<li>Leave the updater open and unplug the USB cable from the pedal.</li>
+<li>Switch the pedal off and wait 10 seconds. If it won't switch off, hold the power button for about 10 seconds.</li>
+<li>Plug the cable straight into the PC, not into a USB hub. On a desktop PC, a port on the back is best.</li>
+<li>With the pedal still off, connect the cable to it. Hold the power button for two seconds and let go. The screen should stay dark.</li>
+<li>Give the updater about 10 seconds to find it. If it doesn't, try another port, then another cable. Some cables only charge.</li>
+</ol>
+</details>
+<details>
+<summary>Advanced: the firmware without the updater</summary>
+<p>You don't need this for Windows, because the updater already contains it. <a id="pkg" href="firmware/firmware.nexfoot">firmware.nexfoot</a> is for the command-line tool in the source code.</p>
+</details>
+<p style="margin-top:1.4rem">The updater first saves a full backup in <strong>Documents\Nexfoot backups</strong>. Keep that file private, because it contains your Bluetooth keys.</p>
+<details><summary>If an update stops partway</summary><p>Enter update mode again and rerun the updater. The pedal's recovery mode is never changed. A pedal that shows nothing may already be in update mode. If the updater says the recovery is incompatible, stop there: your pedal needs LIVTRA's own update first.</p></details>
+<details><summary>Why can't this page update the pedal itself?</summary><p>In update mode the pedal appears as a USB drive, and browsers don't let web pages control those.</p></details>
+</section>
+
+<section id="more">
+<div class="hero">
+<div>
+<h2>Also for your Nexfoot: Mustang Micro Plus</h2>
+<p>Another free firmware from Swamp Guitar Gear. It turns the Nexfoot into a wireless foot controller for the Fender Mustang Micro Plus headphone amp: switch presets and effects with your feet, with no phone.</p>
+<p class="dim">The pedal runs one firmware at a time. To switch, install the other one.</p>
+<a class="btn ghost" style="margin-top:.4rem" href="https://swampguitargear.github.io/NEXFOOT_MMP/">See the Mustang firmware</a>
+</div>
+<figure class="screen"><img src="screen-mmp.png" width="320" height="176" alt="The Mustang firmware's screen: preset 42, Surf Twang, with an effect above each footswitch"></figure>
+</div>
+</section>
+
+<section class="give" id="donate-section">
+<h2>Enjoying it?</h2>
+<p>This firmware is free. If it's useful to you, a donation helps pay for the tools I use to build it.</p>
+<a class="btn ghost" id="donate" href="https://paypal.me/dfesteves" target="_blank" rel="noopener noreferrer">Donate with PayPal</a>
+</section>
+
+<footer class="dim">Made by Swamp Guitar Gear. <a href="https://github.com/Swamp82/NEXFOOT_RC5">Source code and credits</a>. <a href="https://github.com/Swamp82/NEXFOOT_RC5/issues/new">Report a problem</a>. Not affiliated with LIVTRA, BOSS or Roland.</footer>
+</main>
+<script>
+fetch("firmware/latest.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(v=>{
+  document.getElementById("app").href="firmware/"+v.updater;
+  const p=document.getElementById("version");p.textContent=`Version ${v.version}, built ${v.date}. Updater SHA-256: `;
+  const c=document.createElement("code");c.textContent=v.updaterSha256;p.append(c);
+}).catch(()=>{document.getElementById("version").textContent="Version details are unavailable right now."});
+if(location.hash=="#noexe")document.getElementById("noexe").open=true;
+addEventListener("hashchange",()=>{if(location.hash=="#noexe"){const d=document.getElementById("noexe");d.open=true;d.scrollIntoView()}});
+</script>
+</body>
+</html>

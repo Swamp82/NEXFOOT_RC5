@@ -1,0 +1,115 @@
+"""Draw the RC-5 remote's screens on a PC, with the firmware's own drawing code and font.
+
+  python tools/preview_rc5.py OUTPUT_FOLDER   (needs Pillow and a C compiler, $CC or cc)
+"""
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+SOURCE = Path(__file__).resolve().parents[1] / "apps/spp_and_le/examples/trans_data"
+HEAD = """#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+typedef uint8_t u8; typedef uint16_t u16;
+#define BIT(n) (1u << (n))
+#define MD400_LCD_HEIGHT 176
+#define MD400_LCD_HW_SPI_ENABLE 1
+static u8 md400_lcd_font_mixed_case; static u16 screen[320 * 176]; static int outside, bad;
+static void md400_lcd_fill_rect(int x, int y, int w, int h, u16 c)
+{ int i, j; if (w < 1 || h < 1) outside++; for (j = y; j < y + h; ++j) for (i = x; i < x + w; ++i)
+  if (i < 0 || i > 319 || j < 0 || j > 175) outside++; else screen[j * 320 + i] = c; }
+static const u8 *md400_lcd_font5x7(char ch);
+static void md400_lcd_blit_glyph(u16 x, u16 y, char ch, u8 scale, u16 fg, u16 bg)
+{ const u8 *r = md400_lcd_font5x7(ch); int i, j; for (j = 0; j < 7; ++j) for (i = 0; i < 5; ++i)
+  md400_lcd_fill_rect(x + i * scale, y + j * scale, scale, scale, r[j] & BIT(4 - i) ? fg : bg); }
+"""
+MAIN = r"""
+#define R5_FILL md400_lcd_fill_rect
+#define R5_TEXT md400_daw_draw_text
+#include "md400_rc5_view.h"
+static rc5_view_t v; static rc5_drawn_t d;
+static void show(const char *file)
+{
+    static rc5_drawn_t fresh; static u16 kept[320 * 176]; int i; FILE *f;
+    rc5_paint(&d, &v);
+    /* Updating in place must look the same as a full repaint. */
+    memcpy(kept, screen, sizeof(screen)); memset(screen, 0x55, sizeof(screen)); memset(&fresh, 0, sizeof(fresh));
+    rc5_paint(&fresh, &v);
+    if (memcmp(kept, screen, sizeof(screen))) { printf("%s: partial repaint differs\n", file); bad = 1; }
+    memcpy(screen, kept, sizeof(screen));
+    if (!*file) return;
+    f = fopen(file, "wb"); fprintf(f, "P6 320 176 255\n");
+    for (i = 0; i < 320 * 176; ++i) { u16 c = screen[i];
+        fputc((c >> 11) * 255 / 31, f); fputc(((c >> 5) & 63) * 255 / 63, f); fputc((c & 31) * 255 / 31, f); }
+    fclose(f);
+}
+int main(void)
+{
+    int i, k;
+    memset(screen, 0x55, sizeof(screen));
+    rc5_init(&v.s, 0); v.dots = 3;
+    show("screen-start.ppm");
+    rc5_press(&v.s, RC5_C, 1, 0); show("clear-unknown.ppm"); rc5_press(&v.s, RC5_B, 0, 0);
+    rc5_press(&v.s, RC5_A, 0, 0); show("first.ppm");
+    v.s.loaded = v.s.shown = 7; rc5_press(&v.s, RC5_B, 1, 0); rc5_press(&v.s, RC5_B, 1, 0); show("screen-memory.ppm");
+    rc5_press(&v.s, RC5_D, 0, 0); show("play.ppm");
+    rc5_press(&v.s, RC5_C, 0, 0); show("undo.ppm");
+    rc5_turn(&v.s, 1, 15, 0); show("screen-browse.ppm");
+    v.leaving = 1; show("leaving.ppm"); v.leaving = 0;
+    rc5_press(&v.s, RC5_B, 0, 0); rc5_press(&v.s, RC5_C, 1, 0); show("screen-clear.ppm");
+    rc5_press(&v.s, RC5_A, 0, 0); show("cleared.ppm");
+    v.s.settings = 1; v.s.channel = 9; show("screen-channel.ppm");
+    v.s.settings = 0; v.s.failed = 1; show("not-saved.ppm");
+    v.s.failed = 0; v.dots = 1; v.red = 1; v.s.shown = v.s.loaded = 99; show("battery.ppm");
+    v.dots = 3; v.red = 0; v.s.channel = 0; v.s.loaded = v.s.shown = 27;
+    rc5_turn(&v.s, 2, 21, 0); show("screen-level.ppm");
+    rc5_turn(&v.s, 3, 63, 0); show("rhythm-level.ppm");
+    rc5_turn(&v.s, 4, 1, 0); show("pattern.ppm");
+    rc5_init(&v.s, 0); rc5_open_controls(&v.s); show("controls-new.ppm");
+    v.s.loaded = v.s.shown = 27; rc5_turn(&v.s, 2, 21, 0); rc5_turn(&v.s, 3, -20, 0);
+    for (i = 0; i < 14; ++i) rc5_turn(&v.s, 4, 1, 0);
+    show("screen-controls.ppm");
+    v.leaving = 1; show("controls-leaving.ppm"); v.leaving = 0;
+    /* every order of states, checked but not kept */
+    for (i = 0; i < 6000; ++i) {
+        k = (i * 7919 + i / 13) % 9;
+        if (k < 5) rc5_press(&v.s, (uint8_t)(k % 4 + 1), (uint8_t)(i / 3 & 1), 0);
+        else if (k < 7) rc5_turn(&v.s, (uint8_t)(i % 4 + 1), k == 5 ? 3 : -4, 0);
+        else if (k == 7) v.s.settings ^= 1;
+        else { v.leaving ^= 1; v.dots = (uint8_t)(i % 4); v.red = (uint8_t)(i / 5 % 2); if (!(i % 50)) rc5_init(&v.s, 3); }
+        if (k == 4 && i % 3 == 0) rc5_pedal(&v.s, (uint8_t)(i % 128), 0);
+        if (i % 11 == 0) rc5_open_controls(&v.s);
+        if (i % 7 == 0) rc5_tick(&v.s, i % 2 ? 2000 : 20000);
+        show("");
+    }
+    if (outside) printf("%d pixels outside the screen\n", outside);
+    return bad || outside;
+}
+"""
+
+
+def function(text, name):
+    start = re.search(r"^static [^\n;]*\b" + name + r"\([^;{]*\)\s*\{", text, re.M).start()
+    return text[start:text.index("\n}\n", start) + 3]
+
+
+def main():
+    out = Path(sys.argv[1]).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    text = (SOURCE / "md400_display.c").read_text(encoding="utf-8")
+    parts = [function(text, n) for n in ("md400_lcd_font5x7", "md400_daw_draw_descender", "md400_daw_draw_text")]
+    (out / "preview.c").write_text(HEAD + "\n".join(parts) + MAIN, encoding="utf-8")
+    exe = out / "preview.exe"
+    subprocess.run([os.environ.get("CC", "cc"), "-Wall", f"-I{SOURCE}", "preview.c", "-o", str(exe)], cwd=out, check=True)
+    subprocess.run([str(exe)], cwd=out, check=True)
+    for ppm in sorted(out.glob("*.ppm")):
+        Image.open(ppm).save(ppm.with_suffix(".png"), optimize=True)
+        ppm.unlink()
+
+
+if __name__ == "__main__":
+    main()
