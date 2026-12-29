@@ -1,18 +1,20 @@
 /* BOSS RC-5 remote: the behaviour, with no hardware in it. tests/test_rc5.c runs it on a PC.
  *
  * Program Change numbers 1-99 choose memories 1-99; as every MIDI program number, they are sent
- * as 0-98. Everything else goes through the RC-5's CC#80 to CC#87, which do nothing until they
- * are assigned once in its SETUP > CONTROL menu. The assignments expected here:
+ * as 0-98. STOP and START ALL are the MIDI Stop and Start messages. Everything else goes through
+ * the RC-5's CC#80 to CC#87, which do nothing until they are assigned once in its SETUP > CONTROL
+ * menu. The assignments expected here:
  *   80 TRK PLY/STP   81 TRK CLEAR    82 TRK UND/RED   83 RHYTHM P/S
  *   84 TAP TEMPO     85 TRK LEVEL1   86 RHYTHM LEV1   87 PATTERN
- * The RC-5 has no overdub function for a CC. The pedal shows what it last sent, not what the
- * RC-5 confirms. */
+ * The RC-5 has no overdub function for a CC. Its TRK STOP is not used: that chooses how a loop
+ * stops. The pedal shows what it last sent, not what the RC-5 confirms. */
 #ifndef MD400_RC5_H
 #define MD400_RC5_H
 #include <stdint.h>
 
 #define RC5_MEMORIES    99
 #define RC5_NONE        0xff
+#define RC5_HOLD_MS     900
 #define RC5_BROWSE_MS   8000  /* a memory that was dialled but not loaded is dropped after this */
 #define RC5_CLEAR_MS    10000 /* the clear question closes by itself, so a later step on A can't clear */
 #define RC5_KNOB_MS     1500  /* how long a knob's value stays on the screen */
@@ -28,40 +30,57 @@
 
 /* What to send: 0 for nothing. */
 #define RC5_PC(memory)  ((uint16_t)(0x0100 | (memory)))
+#define RC5_REALTIME(b) ((uint16_t)(0x0200 | (b)))
 #define RC5_CC(c, v)    ((uint16_t)(0x8000 | (c) << 8 | (v)))
 #define RC5_SWITCH(c)   RC5_CC(c, 127)
+#define RC5_START       RC5_REALTIME(0xFA)
+#define RC5_STOP        RC5_REALTIME(0xFC)
 
-enum { RC5_A = 1, RC5_B, RC5_C, RC5_D }; /* footswitches */
-/* places in value[] */
+enum { RC5_A, RC5_B, RC5_C, RC5_D, RC5_SWITCHES }; /* footswitches */
+
+/* What a switch can do. The numbers are stored on the pedal: only add at the end. */
+enum { RC5_F_OFF, RC5_F_PLAY, RC5_F_STOP, RC5_F_CLEAR, RC5_F_UNDO, RC5_F_TAP, RC5_F_RHYTHM,
+       RC5_F_UP, RC5_F_DOWN, RC5_F_UP_10, RC5_F_DOWN_10, RC5_F_START, RC5_FUNCTIONS };
+/* places in value[]; a knob's or pedal's setting is this + 1, or 0 for off */
 enum { RC5_V_LOOP, RC5_V_RHYTHM, RC5_V_PATTERN, RC5_VALUES };
-/* what was sent last, for the screen */
-enum { RC5_SENT_MEMORY, RC5_SENT_CLEAR, RC5_SENT_UNDO, RC5_SENT_PLAY };
+
+/* The setup menu, in its order: places in set[]. The order is stored too. */
+enum { RC5_S_PRESS, RC5_S_HOLD, /* of A, then B, C and D */
+       RC5_S_AB = 2 * RC5_SWITCHES, RC5_S_CD, RC5_S_KNOB_2, RC5_S_KNOB_3, RC5_S_KNOB_4, RC5_S_PEDAL,
+       RC5_S_PAIR, /* how long to wait for the second switch of a pair, in 10 ms */
+       RC5_S_CHANNEL, RC5_SETTINGS };
+
+/* A switch on its way */
+enum { RC5_IDLE, RC5_PAIRING, RC5_HOLDING, RC5_UNDECIDED, RC5_FINISHED };
 
 typedef struct {
+    uint8_t set[RC5_SETTINGS];
     uint8_t loaded;   /* last memory sent, 1-99, or RC5_NONE */
     uint8_t shown;    /* on the screen: differs from loaded while browsing */
-    uint8_t settings; /* the MIDI channel page is open */
-    uint8_t channel;  /* 0-15 */
-    uint8_t failed;   /* the channel could not be stored */
+    uint8_t browsing; /* a memory was dialled: A loads it, B goes back */
+    uint8_t setup;    /* the setup menu is open */
+    uint8_t item;     /* its line */
+    uint8_t failed;   /* the setup could not be stored */
     uint8_t clearing; /* asking whether to clear the loop */
-    uint8_t sent;     /* RC5_SENT_MEMORY and so on */
+    uint8_t sent;     /* the function sent last, RC5_F_UP for any memory, or RC5_F_OFF */
     uint8_t knob;     /* value on the screen: its place in value[] + 1, 0 none */
-    uint8_t controls; /* the control screen is open */
     uint8_t value[RC5_VALUES]; /* as last sent, or RC5_NONE: the RC-5 has its own */
-    uint32_t turned;  /* when knob 1 last moved or the clear question opened, in ms */
+    uint8_t phase[RC5_SWITCHES];
+    uint32_t down[RC5_SWITCHES]; /* when each switch was pressed, in ms */
+    uint32_t turned;  /* when knob 1 last moved or the clear question opened */
     uint32_t moved;   /* the same for the other knobs and the pedal */
 } rc5_t;
 
-/* The bytes on the wire, at most 6: one or two messages of size[] bytes. Returns how many. */
+/* The bytes on the wire: one or two messages of *size bytes. Returns how many. */
 static inline uint8_t rc5_midi(uint16_t message, uint8_t channel, uint8_t midi[2][3], uint8_t *size)
 {
     uint8_t control = (message >> 8) & 0x7f;
 
     if (!message) return 0;
     if (!(message & 0x8000)) {
-        midi[0][0] = 0xC0 | channel;
+        *size = message & 0x0200 ? 1 : 2;
+        midi[0][0] = message & 0x0200 ? (uint8_t)message : 0xC0 | channel;
         midi[0][1] = (uint8_t)((message & 0x7f) - 1);
-        *size = 2;
         return 1;
     }
     midi[0][0] = midi[1][0] = 0xB0 | channel;
@@ -72,6 +91,27 @@ static inline uint8_t rc5_midi(uint16_t message, uint8_t channel, uint8_t midi[2
     return control < RC5_CC_LEVELS ? 2 : 1;
 }
 
+static inline uint8_t rc5_lowest(uint8_t item)
+{
+    return item == RC5_S_PAIR ? 3 : 0;
+}
+
+static inline uint8_t rc5_highest(uint8_t item)
+{
+    return item < RC5_S_KNOB_2 ? RC5_FUNCTIONS - 1 : item < RC5_S_PEDAL ? RC5_VALUES :
+           item == RC5_S_PEDAL ? RC5_V_RHYTHM + 1 : 15; /* the pair time, 150 ms, and the channel */
+}
+
+/* Is this stored setup usable? */
+static inline uint8_t rc5_valid(const uint8_t *set)
+{
+    uint8_t i;
+    for (i = 0; i < RC5_SETTINGS; ++i) {
+        if (set[i] < rc5_lowest(i) || set[i] > rc5_highest(i)) return 0;
+    }
+    return 1;
+}
+
 static inline void rc5_forget(rc5_t *s)
 {
     uint8_t i;
@@ -79,21 +119,24 @@ static inline void rc5_forget(rc5_t *s)
     s->knob = 0;
 }
 
-static inline void rc5_init(rc5_t *s, uint8_t channel)
+static inline void rc5_init(rc5_t *s)
 {
+    static const uint8_t standard[RC5_SETTINGS] = {
+        RC5_F_PLAY, RC5_F_OFF, RC5_F_STOP, RC5_F_CLEAR, RC5_F_TAP, RC5_F_RHYTHM, RC5_F_UNDO, RC5_F_OFF,
+        RC5_F_UP, RC5_F_DOWN, RC5_V_LOOP + 1, RC5_V_RHYTHM + 1, RC5_V_PATTERN + 1, RC5_V_LOOP + 1, 6, 0};
+    uint8_t i;
+
+    for (i = 0; i < RC5_SETTINGS; ++i) s->set[i] = standard[i];
+    for (i = 0; i < RC5_SWITCHES; ++i) {
+        s->phase[i] = RC5_IDLE;
+        s->down[i] = 0;
+    }
     rc5_forget(s);
-    s->clearing = s->sent = s->controls = 0;
-    s->settings = s->failed = 0;
     s->loaded = RC5_NONE;
     s->shown = 1;
-    s->channel = channel & 15;
+    s->browsing = s->setup = s->item = s->failed = s->clearing = 0;
+    s->sent = RC5_F_OFF;
     s->turned = s->moved = 0;
-}
-
-/* Something is on the screen that has not been sent. True after power-on too. */
-static inline uint8_t rc5_waiting(const rc5_t *s)
-{
-    return s->shown != s->loaded;
 }
 
 static inline uint8_t rc5_wrap(uint8_t memory, int by)
@@ -102,96 +145,173 @@ static inline uint8_t rc5_wrap(uint8_t memory, int by)
     return (uint8_t)((to < 0 ? to + RC5_MEMORIES : to) + 1);
 }
 
+static inline void rc5_stop_browsing(rc5_t *s)
+{
+    s->browsing = 0;
+    s->shown = s->loaded == RC5_NONE ? 1 : s->loaded;
+}
+
+/* Switches that are down now do nothing more: the page under them has changed. */
+static inline void rc5_finish(rc5_t *s)
+{
+    uint8_t i;
+    for (i = 0; i < RC5_SWITCHES; ++i) if (s->phase[i] != RC5_IDLE) s->phase[i] = RC5_FINISHED;
+}
+
 static inline uint16_t rc5_load(rc5_t *s, uint8_t memory)
 {
     rc5_forget(s); /* the memory brings its own settings */
-    s->sent = RC5_SENT_MEMORY;
-    s->failed = 0;
+    s->browsing = s->failed = 0;
+    s->sent = RC5_F_UP;
     s->loaded = s->shown = memory;
     return RC5_PC(memory);
 }
 
-static inline void rc5_channel_turn(rc5_t *s, int by)
+/* From the memory that was sent last. The first step loads memory 1. */
+static inline uint16_t rc5_step(rc5_t *s, int by)
 {
-    int to = (int)s->channel + by;
-    s->channel = (uint8_t)(to < 0 ? 0 : to > 15 ? 15 : to);
+    return rc5_load(s, s->loaded == RC5_NONE ? 1 : rc5_wrap(s->loaded, by));
 }
 
-static inline void rc5_stop_browsing(rc5_t *s)
+/* Carry out a function. Returns what to send. */
+static inline uint16_t rc5_run(rc5_t *s, uint8_t function, uint32_t now)
 {
-    if (s->loaded != RC5_NONE) s->shown = s->loaded;
-}
-
-/* A and B were pressed together. */
-static inline void rc5_open_controls(rc5_t *s)
-{
-    if (s->settings || s->clearing || s->controls) return;
-    rc5_stop_browsing(s);
-    s->knob = s->failed = 0;
-    s->controls = 1;
-}
-
-/* These act when pressed, because timing matters. The others also have a hold or a combination,
- * so they act on release. */
-static inline uint8_t rc5_at_once(const rc5_t *s, uint8_t control)
-{
-    return control == RC5_D || (s->controls && !s->settings && control != RC5_C);
-}
-
-/* A switch was used. Returns what to send. */
-static inline uint16_t rc5_press(rc5_t *s, uint8_t control, uint8_t held, uint32_t now)
-{
-    if (control == RC5_D) { /* on every page: a loop must always be easy to stop */
-        s->sent = RC5_SENT_PLAY;
+    static const uint8_t cc[RC5_FUNCTIONS] = {[RC5_F_PLAY] = RC5_CC_PLAY, [RC5_F_UNDO] = RC5_CC_UNDO,
+                                              [RC5_F_TAP] = RC5_CC_TAP, [RC5_F_RHYTHM] = RC5_CC_RHYTHM};
+    switch (function) {
+    case RC5_F_OFF:
+        return 0;
+    case RC5_F_UP:
+        return rc5_step(s, 1);
+    case RC5_F_DOWN:
+        return rc5_step(s, -1);
+    case RC5_F_UP_10:
+        return rc5_step(s, 10);
+    case RC5_F_DOWN_10:
+        return rc5_step(s, -10);
+    case RC5_F_CLEAR: /* only a question */
+        rc5_stop_browsing(s);
+        rc5_finish(s);
         s->knob = s->failed = 0;
-        return RC5_SWITCH(RC5_CC_PLAY);
+        s->clearing = 1;
+        s->turned = now;
+        return 0;
+    default:
+        s->knob = s->failed = 0;
+        s->sent = function;
+        return function == RC5_F_STOP ? RC5_STOP : function == RC5_F_START ? RC5_START : RC5_SWITCH(cc[function]);
+    }
+}
+
+/* These always act on the press, because timing matters. With one of the others, a switch that
+ * also has a hold function waits for the release, so that a hold does not do both. */
+static inline uint8_t rc5_urgent(uint8_t function)
+{
+    return function == RC5_F_PLAY || function == RC5_F_STOP || function == RC5_F_START ||
+           function == RC5_F_TAP || function == RC5_F_RHYTHM;
+}
+
+/* It is not a pair. */
+static inline uint16_t rc5_single(rc5_t *s, uint8_t i, uint32_t now)
+{
+    uint8_t press = s->set[2 * i + RC5_S_PRESS], hold = s->set[2 * i + RC5_S_HOLD];
+
+    if (hold != RC5_F_OFF && !rc5_urgent(press)) {
+        s->phase[i] = RC5_UNDECIDED;
+        return 0;
+    }
+    s->phase[i] = hold == RC5_F_OFF ? RC5_FINISHED : RC5_HOLDING;
+    return rc5_run(s, press, now);
+}
+
+static inline void rc5_setup_change(rc5_t *s, int by)
+{
+    int to = s->set[s->item] + (by > 0 ? 1 : -1);
+    if (to >= rc5_lowest(s->item) && to <= rc5_highest(s->item)) s->set[s->item] = (uint8_t)to;
+}
+
+static inline void rc5_setup_move(rc5_t *s, int by)
+{
+    s->item = (uint8_t)((s->item + (by > 0 ? 1 : RC5_SETTINGS - 1)) % RC5_SETTINGS);
+}
+
+static inline void rc5_open_setup(rc5_t *s)
+{
+    rc5_stop_browsing(s);
+    rc5_finish(s);
+    s->knob = s->failed = 0;
+    s->setup = 1;
+}
+
+/* A switch went down. Returns what to send. */
+static inline uint16_t rc5_down(rc5_t *s, uint8_t i, uint32_t now)
+{
+    uint8_t pair;
+
+    if (i >= RC5_SWITCHES) return 0;
+    s->phase[i] = RC5_FINISHED;
+    s->down[i] = now;
+    if (s->setup) {
+        if (i < RC5_C) rc5_setup_move(s, i == RC5_A ? -1 : 1);
+        else rc5_setup_change(s, i == RC5_C ? -1 : 1);
+        return 0;
     }
     if (s->clearing) {
-        if (control == RC5_A && !held) {
-            s->clearing = 0;
-            s->sent = RC5_SENT_CLEAR;
-            return RC5_SWITCH(RC5_CC_CLEAR);
-        }
-        if (control == RC5_B) s->clearing = 0;
+        if (i > RC5_B) return 0;
+        s->clearing = 0;
+        if (i == RC5_B) return 0;
+        s->sent = RC5_F_CLEAR;
+        return RC5_SWITCH(RC5_CC_CLEAR);
+    }
+    if (s->browsing && i < RC5_C) {
+        if (i == RC5_A) return rc5_load(s, s->shown);
+        rc5_stop_browsing(s);
         return 0;
     }
-    if (s->settings) {
-        if (control == RC5_A) rc5_channel_turn(s, -1);
-        if (control == RC5_B) rc5_channel_turn(s, 1);
-        return 0;
+    pair = s->set[i < RC5_C ? RC5_S_AB : RC5_S_CD];
+    if (pair == RC5_F_OFF) return rc5_single(s, i, now);
+    if (s->phase[i ^ 1] == RC5_PAIRING) {
+        s->phase[i ^ 1] = RC5_FINISHED;
+        return rc5_run(s, pair, now);
     }
-    if (s->controls) {
-        if (control == RC5_C) s->controls = 0;
-        return held ? 0 : control == RC5_A ? RC5_SWITCH(RC5_CC_RHYTHM) :
-               control == RC5_B ? RC5_SWITCH(RC5_CC_TAP) : 0;
-    }
-    switch (control) {
-    case RC5_A:
-        return rc5_load(s, rc5_waiting(s) ? s->shown : rc5_wrap(s->shown, held ? -10 : -1));
-    case RC5_B:
-        if (rc5_waiting(s) && s->loaded != RC5_NONE) { /* cancel */
-            s->shown = s->loaded;
-            return 0;
+    s->phase[i] = RC5_PAIRING;
+    return 0;
+}
+
+/* A switch came up. Returns what to send. */
+static inline uint16_t rc5_up(rc5_t *s, uint8_t i, uint32_t now)
+{
+    uint8_t phase;
+
+    if (i >= RC5_SWITCHES) return 0;
+    phase = s->phase[i];
+    s->phase[i] = RC5_IDLE;
+    return phase == RC5_PAIRING || phase == RC5_UNDECIDED ? rc5_run(s, s->set[2 * i + RC5_S_PRESS], now) : 0;
+}
+
+/* While a switch is down, call this often, until it returns 0. */
+static inline uint16_t rc5_wait(rc5_t *s, uint32_t now)
+{
+    uint8_t i;
+    uint16_t message;
+
+    for (i = 0; i < RC5_SWITCHES; ++i) {
+        message = 0;
+        if (s->phase[i] == RC5_PAIRING) {
+            if ((uint32_t)(now - s->down[i]) >= 10u * s->set[RC5_S_PAIR]) message = rc5_single(s, i, now);
+        } else if ((s->phase[i] == RC5_HOLDING || s->phase[i] == RC5_UNDECIDED) &&
+                   (uint32_t)(now - s->down[i]) >= RC5_HOLD_MS) {
+            s->phase[i] = RC5_FINISHED;
+            message = rc5_run(s, s->set[2 * i + RC5_S_HOLD], now);
         }
-        return rc5_load(s, rc5_wrap(s->shown, held ? 10 : 1));
-    case RC5_C:
-        s->knob = s->failed = 0;
-        if (held) {
-            rc5_stop_browsing(s); /* the question is about the loaded memory */
-            s->clearing = 1;
-            s->turned = now;
-            return 0;
-        }
-        s->sent = RC5_SENT_UNDO;
-        return RC5_SWITCH(RC5_CC_UNDO);
-    default:
-        return 0;
+        if (message) return message;
     }
+    return 0;
 }
 
 static inline uint16_t rc5_value(rc5_t *s, uint8_t which, uint8_t value, uint32_t now)
 {
-    s->knob = s->controls ? 0 : which + 1; /* the control screen shows every value */
+    s->knob = which + 1;
     s->moved = now;
     s->failed = 0;
     if (s->value[which] == value) return 0; /* at the end */
@@ -199,26 +319,30 @@ static inline uint16_t rc5_value(rc5_t *s, uint8_t which, uint8_t value, uint32_
     return RC5_CC(RC5_CC_LEVELS + which, value);
 }
 
-/* Knob 1 only changes the screen; switch A then loads. Knobs 2-4: loop level, rhythm level,
- * pattern. Their real positions are unknown until they are sent once, so the levels start in the
- * middle, which is the RC-5's default of 100 out of 200, and the pattern at the first. */
+/* Knobs 1-4. Knob 1 only changes the screen; switch A then loads. The real values are unknown
+ * until they are sent once, so the levels start in the middle, which is the RC-5's default of
+ * 100 out of 200, and the pattern at the first. */
 static inline uint16_t rc5_turn(rc5_t *s, uint8_t knob, int by, uint32_t now)
 {
-    uint8_t which = knob - 2, high = 127;
+    uint8_t which, high = 127;
     int to;
 
-    if (s->settings) {
-        if (knob == 1) rc5_channel_turn(s, by > 0 ? 1 : -1);
+    if (s->setup) {
+        if (knob == 1) rc5_setup_move(s, by);
+        if (knob == 2) rc5_setup_change(s, by);
         return 0;
     }
     if (knob < 1 || knob > 4 || s->clearing) return 0;
     if (knob == 1) {
-        if (s->controls) return 0;
+        if (s->loaded == RC5_NONE && !s->browsing) by = 0; /* start at memory 1 */
         s->shown = rc5_wrap(s->shown, by);
+        s->browsing = s->shown != s->loaded;
         s->turned = now;
         s->failed = s->knob = 0;
         return 0;
     }
+    which = s->set[RC5_S_KNOB_2 + knob - 2];
+    if (!which--) return 0;
     if (which == RC5_V_PATTERN) {
         high = RC5_PATTERN_MAX;
         by = by > 0 ? 1 : -1;
@@ -228,24 +352,21 @@ static inline uint16_t rc5_turn(rc5_t *s, uint8_t knob, int by, uint32_t now)
     return rc5_value(s, which, (uint8_t)(to < 0 ? 0 : to > high ? high : to), now);
 }
 
-/* The expression pedal, 0-127: the loop level, like knob 2. */
+/* The expression pedal, 0-127. */
 static inline uint16_t rc5_pedal(rc5_t *s, uint8_t value, uint32_t now)
 {
-    if (s->settings || s->clearing || value == s->value[RC5_V_LOOP]) return 0;
-    return rc5_value(s, RC5_V_LOOP, value, now);
+    uint8_t which = s->set[RC5_S_PEDAL];
+
+    if (s->setup || s->clearing || !which || value == s->value[which - 1]) return 0;
+    return rc5_value(s, which - 1, value, now);
 }
 
+/* What goes away by itself. Sends nothing. */
 static inline void rc5_tick(rc5_t *s, uint32_t now)
 {
     if (s->knob && (uint32_t)(now - s->moved) >= RC5_KNOB_MS) s->knob = 0;
-    if (s->clearing) {
-        if ((uint32_t)(now - s->turned) >= RC5_CLEAR_MS) s->clearing = 0;
-        return;
-    }
-    if (!s->settings && s->loaded != RC5_NONE && rc5_waiting(s) &&
-        (uint32_t)(now - s->turned) >= RC5_BROWSE_MS) {
-        s->shown = s->loaded;
-    }
+    if (s->clearing && (uint32_t)(now - s->turned) >= RC5_CLEAR_MS) s->clearing = 0;
+    if (s->browsing && (uint32_t)(now - s->turned) >= RC5_BROWSE_MS) rc5_stop_browsing(s);
 }
 
 /* What the screen needs */

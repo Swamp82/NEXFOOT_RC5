@@ -6,9 +6,52 @@ static int failed;
 #define IS(got, want) do { int g_ = (got), w_ = (want); if (g_ != w_) { \
     printf("line %d: %s is %d, expected %d\n", __LINE__, #got, g_, w_); failed = 1; } } while (0)
 
+static rc5_t s;
+static uint32_t t;
+
+/* A short press, 100 ms: everything it sends must come as one message. */
+static int tap(uint8_t i)
+{
+    int sent = rc5_down(&s, i, t), more, count = sent != 0, step;
+    for (step = 0; step < 5; ++step) {
+        t += 20;
+        more = rc5_wait(&s, t);
+        if (more) sent = more, count++;
+    }
+    more = rc5_up(&s, i, t);
+    if (more) sent = more, count++;
+    t += 200;
+    return count > 1 ? -count : sent;
+}
+
+static int hold(uint8_t i) /* only what the hold itself sends */
+{
+    int sent, up;
+    rc5_down(&s, i, t);
+    for (up = 0; up < 40; ++up) t += 20, rc5_wait(&s, t);
+    t += 120;
+    sent = rc5_wait(&s, t);
+    IS(rc5_wait(&s, t + 5000), 0); /* once */
+    IS(rc5_up(&s, i, t), 0);
+    t += 200;
+    return sent;
+}
+
+static int pair(uint8_t a, uint8_t b, uint32_t apart)
+{
+    int sent;
+    IS(rc5_down(&s, a, t), 0);
+    t += apart;
+    sent = rc5_down(&s, b, t);
+    IS(rc5_wait(&s, t + 2000), 0);
+    IS(rc5_up(&s, a, t), 0);
+    IS(rc5_up(&s, b, t), 0);
+    t += 200;
+    return sent;
+}
+
 int main(void)
 {
-    rc5_t s;
     uint8_t midi[2][3], size;
     int i;
 
@@ -21,8 +64,14 @@ int main(void)
     IS(rc5_midi(RC5_PC(99), 15, midi, &size), 1);
     IS(midi[0][0], 0xCF);
     IS(midi[0][1], 98);
-    for (i = 80; i < 85; ++i) { /* switches: press and release */
-        IS(rc5_midi(RC5_SWITCH(i), 2, midi, &size), 2);
+    IS(rc5_midi(RC5_STOP, 5, midi, &size), 1); /* no channel */
+    IS(size, 1);
+    IS(midi[0][0], 0xFC);
+    IS(rc5_midi(RC5_START, 5, midi, &size), 1);
+    IS(size, 1);
+    IS(midi[0][0], 0xFA);
+    for (i = 80; i < 88; ++i) { /* switches: press and release. Values: once */
+        IS(rc5_midi(RC5_SWITCH(i), 2, midi, &size), i < 85 ? 2 : 1);
         IS(size, 3);
         IS(midi[0][0], 0xB2);
         IS(midi[0][1], i);
@@ -31,108 +80,144 @@ int main(void)
         IS(midi[1][1], i);
         IS(midi[1][2], 0);
     }
-    for (i = 85; i < 88; ++i) { /* values: once, also at 127 and 0 */
-        IS(rc5_midi(RC5_CC(i, 127), 0, midi, &size), 1);
-        IS(midi[0][2], 127);
-        IS(rc5_midi(RC5_CC(i, 0), 0, midi, &size), 1);
-        IS(midi[0][1], i);
-        IS(midi[0][2], 0);
-    }
 
-    /* Power-on sends nothing by itself; A loads what is shown. */
-    rc5_init(&s, 0);
-    IS(rc5_waiting(&s), 1);
-    rc5_tick(&s, 1000000); /* never times out: there is nothing to go back to */
-    IS(rc5_waiting(&s), 1);
-    IS(rc5_press(&s, RC5_D, 0, 0), RC5_SWITCH(80)); /* the loop works before a memory is chosen */
-    IS(rc5_waiting(&s), 1);
-    IS(rc5_press(&s, RC5_A, 0, 0), RC5_PC(1));
-    IS(rc5_waiting(&s), 0);
-    rc5_init(&s, 0);
-    IS(rc5_press(&s, RC5_B, 0, 0), RC5_PC(2));
+    /* The switches as delivered */
+    rc5_init(&s);
+    IS(rc5_valid(s.set), 1);
+    IS(tap(RC5_A), RC5_SWITCH(80));
+    IS(tap(RC5_B), RC5_STOP);
+    IS(tap(RC5_C), RC5_SWITCH(84));
+    IS(tap(RC5_D), RC5_SWITCH(82));
+    IS(s.sent, RC5_F_UNDO);
+    IS(hold(RC5_A), 0);
+    IS(hold(RC5_C), RC5_SWITCH(83));
+    IS(s.loaded, RC5_NONE);
 
-    /* Up, down, tens, both ends. There is no memory 0 or 100. */
-    rc5_init(&s, 0);
-    IS(rc5_press(&s, RC5_A, 0, 0), RC5_PC(1));
-    IS(rc5_press(&s, RC5_A, 0, 0), RC5_PC(99));
-    IS(rc5_press(&s, RC5_B, 0, 0), RC5_PC(1));
-    IS(rc5_press(&s, RC5_B, 1, 0), RC5_PC(11));
-    IS(rc5_press(&s, RC5_A, 1, 0), RC5_PC(1));
-    IS(rc5_press(&s, RC5_A, 1, 0), RC5_PC(90));
-    IS(rc5_press(&s, RC5_B, 1, 0), RC5_PC(1));
-    for (i = 1; i < 250; ++i) IS(rc5_press(&s, RC5_B, 0, 0), RC5_PC(i % 99 + 1));
+    /* Pairs change the memory and nothing else, in either order. */
+    IS(pair(RC5_C, RC5_D, 0), RC5_PC(1)); /* the first step always loads memory 1 */
+    IS(pair(RC5_A, RC5_B, 0), RC5_PC(2));
+    IS(pair(RC5_B, RC5_A, 59), RC5_PC(3));
+    IS(pair(RC5_D, RC5_C, 30), RC5_PC(2));
+    IS(pair(RC5_C, RC5_D, 30), RC5_PC(1));
+    IS(pair(RC5_C, RC5_D, 30), RC5_PC(99));
+    IS(pair(RC5_A, RC5_B, 30), RC5_PC(1));
+    for (i = 1; i < 250; ++i) IS(pair(RC5_A, RC5_B, 10), RC5_PC(i % 99 + 1));
+
+    /* REC/PLAY waits exactly the pair time, or less if the switch comes up. */
+    IS(rc5_down(&s, RC5_A, t), 0);
+    IS(rc5_wait(&s, t + 59), 0);
+    IS(rc5_wait(&s, t + 60), RC5_SWITCH(80));
+    IS(rc5_down(&s, RC5_B, t + 61), 0); /* too late for a pair */
+    IS(rc5_wait(&s, t + 121), RC5_STOP);
+    IS(rc5_up(&s, RC5_A, t + 200), 0);
+    IS(rc5_up(&s, RC5_B, t + 200), 0);
+    IS(rc5_down(&s, RC5_A, t), 0);
+    IS(rc5_up(&s, RC5_A, t + 10), RC5_SWITCH(80));
+    IS(rc5_wait(&s, t + 100), 0);
+    t = 0xffffffe0u; /* the clock wraps */
+    IS(rc5_down(&s, RC5_A, t), 0);
+    IS(rc5_wait(&s, t + 59), 0);
+    IS(rc5_wait(&s, t + 60), RC5_SWITCH(80));
+    IS(rc5_up(&s, RC5_A, t + 70), 0);
+    t = 1000;
+    IS(rc5_down(&s, RC5_B, t), 0); /* B and C are not a pair */
+    IS(rc5_down(&s, RC5_C, t), 0);
+    IS(rc5_wait(&s, t + 60), RC5_STOP);
+    IS(rc5_wait(&s, t + 60), RC5_SWITCH(84));
+    IS(rc5_wait(&s, t + 60), 0);
+    IS(rc5_up(&s, RC5_B, t + 70), 0);
+    IS(rc5_up(&s, RC5_C, t + 70), 0);
+
+    /* Without a pair function there is no wait. */
+    s.set[RC5_S_AB] = RC5_F_OFF;
+    IS(rc5_down(&s, RC5_A, t), RC5_SWITCH(80));
+    IS(rc5_down(&s, RC5_B, t), RC5_STOP);
+    IS(rc5_wait(&s, t + 100), 0);
+    IS(rc5_up(&s, RC5_A, t + 100), 0);
+    IS(rc5_up(&s, RC5_B, t + 100), 0);
+
+    /* A press that isn't urgent waits for the release if there is a hold function. */
+    s.set[2 * RC5_A + RC5_S_PRESS] = RC5_F_UNDO;
+    s.set[2 * RC5_A + RC5_S_HOLD] = RC5_F_UP_10;
+    rc5_load(&s, 95);
+    IS(rc5_down(&s, RC5_A, t), 0);
+    IS(rc5_wait(&s, t + 899), 0);
+    IS(rc5_up(&s, RC5_A, t + 899), RC5_SWITCH(82));
+    IS(rc5_down(&s, RC5_A, t), 0);
+    IS(rc5_wait(&s, t + 900), RC5_PC(6));
+    IS(rc5_up(&s, RC5_A, t + 950), 0);
+    s.set[2 * RC5_A + RC5_S_PRESS] = RC5_F_DOWN_10;
+    s.set[2 * RC5_A + RC5_S_HOLD] = RC5_F_OFF;
+    IS(rc5_down(&s, RC5_A, t), RC5_PC(95));
+    IS(rc5_up(&s, RC5_A, t), 0);
+    s.set[2 * RC5_A + RC5_S_PRESS] = RC5_F_START;
+    IS(tap(RC5_A), RC5_START);
+    s.set[2 * RC5_A + RC5_S_PRESS] = RC5_F_OFF;
+    IS(tap(RC5_A), 0);
+
+    /* Hold B stops at once and then asks; only a new press on A clears, and only once. */
+    rc5_init(&s);
+    rc5_load(&s, 14);
+    IS(hold(RC5_B), 0);
+    IS(s.sent, RC5_F_STOP);
+    IS(s.clearing, 1);
+    IS(rc5_turn(&s, 1, 3, t), 0);
+    IS(s.shown, 14);
+    IS(rc5_turn(&s, 2, 1, t), 0);
+    IS(rc5_pedal(&s, 90, t), 0);
+    IS(tap(RC5_C), 0);
+    IS(tap(RC5_D), 0);
+    IS(s.clearing, 1);
+    IS(tap(RC5_A), RC5_SWITCH(81));
+    IS(s.clearing, 0);
+    IS(s.sent, RC5_F_CLEAR);
+    IS(tap(RC5_A), RC5_SWITCH(80));
+    hold(RC5_B);
+    IS(tap(RC5_B), 0);
+    IS(s.clearing, 0);
+    hold(RC5_B);
+    rc5_tick(&s, s.turned + RC5_CLEAR_MS - 1);
+    IS(s.clearing, 1);
+    rc5_tick(&s, s.turned + RC5_CLEAR_MS);
+    IS(s.clearing, 0);
+    s.set[2 * RC5_D + RC5_S_PRESS] = RC5_F_CLEAR; /* it asks from everywhere */
+    IS(tap(RC5_D), 0);
+    IS(s.clearing, 1);
+    IS(rc5_down(&s, RC5_A, t), RC5_SWITCH(81));
+    IS(rc5_wait(&s, t + 2000), 0);
+    IS(rc5_up(&s, RC5_A, t + 2000), 0);
 
     /* Browsing sends nothing until A, B goes back, and it times out. */
-    rc5_init(&s, 0);
-    rc5_press(&s, RC5_A, 0, 0);
-    rc5_press(&s, RC5_B, 1, 0);
-    IS(rc5_turn(&s, 1, -11, 100), 0);
-    IS(s.shown, 99);
-    IS(s.loaded, 11);
-    IS(rc5_press(&s, RC5_B, 0, 0), 0);
-    IS(s.shown, 11);
+    rc5_init(&s);
+    rc5_turn(&s, 1, 5, 100);
+    IS(s.shown, 1); /* starts at memory 1 */
+    IS(s.browsing, 1);
     rc5_turn(&s, 1, 3, 100);
-    rc5_tick(&s, 100 + RC5_BROWSE_MS - 1);
-    IS(s.shown, 14);
-    rc5_tick(&s, 100 + RC5_BROWSE_MS);
-    IS(s.shown, 11);
-    rc5_turn(&s, 1, 3, 0xfffffff0u); /* the clock wraps */
+    IS(s.shown, 4);
+    IS(tap(RC5_A), RC5_PC(4));
+    IS(s.browsing, 0);
+    IS(tap(RC5_A), RC5_SWITCH(80)); /* and A is REC/PLAY again */
+    IS(rc5_turn(&s, 1, -5, 100), 0);
+    IS(s.shown, 98);
+    IS(tap(RC5_C), RC5_SWITCH(84)); /* C and D go on */
+    IS(s.browsing, 1);
+    IS(tap(RC5_B), 0);
+    IS(s.shown, 4);
+    IS(tap(RC5_B), RC5_STOP);
+    rc5_turn(&s, 1, 2, 100);
+    rc5_turn(&s, 1, -2, 100);
+    IS(s.browsing, 0); /* back where it was */
+    rc5_turn(&s, 1, 2, 0xfffffff0u);
     rc5_tick(&s, 5);
-    IS(s.shown, 14);
-    IS(rc5_press(&s, RC5_D, 0, 0), RC5_SWITCH(80)); /* play leaves browsing alone */
-    IS(s.shown, 14);
-    IS(rc5_press(&s, RC5_C, 0, 0), RC5_SWITCH(82)); /* and so does undo */
-    IS(s.shown, 14);
-    IS(rc5_press(&s, RC5_A, 1, 0), RC5_PC(14));
-    IS(s.sent, RC5_SENT_MEMORY);
+    IS(s.shown, 6);
+    rc5_tick(&s, RC5_BROWSE_MS);
+    IS(s.shown, 4);
+    rc5_turn(&s, 1, 2, t);
+    IS(pair(RC5_C, RC5_D, 10), RC5_PC(3)); /* from the memory that is loaded */
+    IS(s.browsing, 0);
 
-    /* The channel page: only play still sends. */
-    s.settings = 1;
-    for (i = 0; i < 20; ++i) IS(rc5_press(&s, RC5_B, 0, 0), 0);
-    IS(s.channel, 15);
-    for (i = 0; i < 20; ++i) IS(rc5_turn(&s, 1, -5, 0), 0);
-    IS(s.channel, 0);
-    IS(rc5_press(&s, RC5_C, 0, 0), 0);
-    IS(rc5_press(&s, RC5_C, 1, 0), 0);
-    IS(s.clearing, 0);
-    IS(rc5_turn(&s, 2, 1, 0), 0);
-    IS(rc5_pedal(&s, 9, 0), 0);
-    IS(rc5_press(&s, RC5_D, 0, 0), RC5_SWITCH(80));
-    s.settings = 0;
-
-    /* Hold C asks; only a short press on A clears, and only once. */
-    rc5_turn(&s, 1, 4, 0); /* browsing is dropped */
-    IS(rc5_press(&s, RC5_C, 1, 100), 0);
-    IS(s.clearing, 1);
-    IS(s.shown, 14);
-    IS(rc5_turn(&s, 1, 3, 100), 0);
-    IS(s.shown, 14);
-    IS(rc5_turn(&s, 2, 1, 100), 0);
-    IS(rc5_pedal(&s, 90, 100), 0);
-    IS(rc5_press(&s, RC5_C, 0, 100), 0);
-    IS(rc5_press(&s, RC5_C, 1, 100), 0);
-    IS(rc5_press(&s, RC5_A, 1, 100), 0);
-    rc5_open_controls(&s);
-    IS(s.controls, 0);
-    IS(rc5_press(&s, RC5_D, 0, 100), RC5_SWITCH(80));
-    IS(s.clearing, 1);
-    IS(rc5_press(&s, RC5_A, 0, 100), RC5_SWITCH(81));
-    IS(s.clearing, 0);
-    IS(s.sent, RC5_SENT_CLEAR);
-    IS(rc5_press(&s, RC5_A, 0, 100), RC5_PC(13)); /* a second press does not clear */
-    rc5_press(&s, RC5_C, 1, 0);
-    IS(rc5_press(&s, RC5_B, 0, 0), 0);
-    IS(s.clearing, 0);
-    IS(s.loaded, 13);
-    rc5_press(&s, RC5_C, 1, 0);
-    rc5_tick(&s, RC5_CLEAR_MS - 1);
-    IS(s.clearing, 1);
-    rc5_tick(&s, RC5_CLEAR_MS);
-    IS(s.clearing, 0);
-
-    /* Knobs and pedal. */
+    /* Knobs and pedal */
     IS(rc5_turn(&s, 2, 1, 0), RC5_CC(85, 65));
-    IS(rc5_turn(&s, 2, -2, 0), RC5_CC(85, 63));
     IS(rc5_turn(&s, 3, 5, 0), RC5_CC(86, 69));
     for (i = 0; i < 40; ++i) rc5_turn(&s, 3, 5, 0);
     IS(s.value[RC5_V_RHYTHM], 127);
@@ -140,47 +225,54 @@ int main(void)
     IS(rc5_turn(&s, 4, 5, 0), RC5_CC(87, 1)); /* patterns one at a time */
     for (i = 0; i < 100; ++i) rc5_turn(&s, 4, 5, 0);
     IS(s.value[RC5_V_PATTERN], RC5_PATTERN_MAX);
-    for (i = 0; i < 100; ++i) rc5_turn(&s, 4, -5, 0);
-    IS(s.value[RC5_V_PATTERN], 0);
     IS(rc5_turn(&s, 5, 1, 0), 0);
     IS(rc5_turn(&s, 0, 1, 0), 0);
     IS(rc5_pedal(&s, 90, 0), RC5_CC(85, 90));
     IS(rc5_pedal(&s, 90, 0), 0);
-    IS(s.knob, RC5_V_LOOP + 1);
     IS(rc5_turn(&s, 2, 1, 0), RC5_CC(85, 91)); /* the knob goes on from the pedal */
+    IS(s.knob, RC5_V_LOOP + 1);
     rc5_tick(&s, RC5_KNOB_MS);
     IS(s.knob, 0);
-    rc5_press(&s, RC5_B, 0, 0); /* a memory brings its own values */
-    IS(rc5_turn(&s, 2, 1, 0), RC5_CC(85, 65));
+    s.set[RC5_S_KNOB_2] = 0;
+    IS(rc5_turn(&s, 2, 1, 0), 0);
+    s.set[RC5_S_KNOB_2] = RC5_V_PATTERN + 1;
+    IS(rc5_turn(&s, 2, -1, 0), RC5_CC(87, 73));
+    s.set[RC5_S_PEDAL] = RC5_V_RHYTHM + 1;
+    IS(rc5_pedal(&s, 3, 0), RC5_CC(86, 3));
+    s.set[RC5_S_PEDAL] = 0;
+    IS(rc5_pedal(&s, 50, 0), 0);
+    pair(RC5_A, RC5_B, 0); /* a memory brings its own values */
+    IS(rc5_turn(&s, 3, 1, 0), RC5_CC(86, 65));
 
-    /* The control screen: A + B opens it, C goes back. */
-    IS(rc5_at_once(&s, RC5_A), 0);
-    IS(rc5_at_once(&s, RC5_D), 1);
-    rc5_turn(&s, 1, 7, 0);
-    rc5_open_controls(&s);
-    IS(s.controls, 1);
-    IS(s.shown, s.loaded); /* browsing is dropped */
-    IS(rc5_at_once(&s, RC5_A), 1);
-    IS(rc5_at_once(&s, RC5_B), 1);
-    IS(rc5_at_once(&s, RC5_C), 0);
-    IS(rc5_press(&s, RC5_A, 0, 0), RC5_SWITCH(83));
-    IS(rc5_press(&s, RC5_B, 0, 0), RC5_SWITCH(84));
-    IS(rc5_press(&s, RC5_D, 0, 0), RC5_SWITCH(80));
-    IS(rc5_turn(&s, 1, 3, 0), 0);
-    IS(rc5_waiting(&s), 0);
-    IS(rc5_turn(&s, 3, -1, 0), RC5_CC(86, 63));
-    IS(s.knob, 0);
-    s.settings = 1; /* the channel page works from here and comes back */
-    IS(rc5_at_once(&s, RC5_A), 0);
-    IS(rc5_press(&s, RC5_B, 0, 0), 0);
-    IS(s.channel, 1);
-    s.settings = 0;
-    IS(rc5_press(&s, RC5_C, 0, 0), 0);
-    IS(s.controls, 0);
-    rc5_open_controls(&s);
-    IS(rc5_press(&s, RC5_C, 1, 0), 0); /* held: back too, without the clear question */
-    IS(s.controls, 0);
-    IS(s.clearing, 0);
+    /* The setup menu sends nothing, reaches every line and value, and stays valid. */
+    rc5_init(&s);
+    rc5_down(&s, RC5_D, t); /* a switch that is down when it opens does nothing more */
+    rc5_open_setup(&s);
+    IS(rc5_wait(&s, t + 2000), 0);
+    IS(rc5_up(&s, RC5_D, t + 2000), 0);
+    IS(tap(RC5_A), 0);
+    IS(s.item, RC5_SETTINGS - 1);
+    IS(tap(RC5_B), 0);
+    IS(s.item, 0);
+    for (i = 0; i < RC5_SETTINGS; ++i) {
+        int k;
+        IS(s.item, i);
+        for (k = 0; k < 20; ++k) IS(tap(RC5_C), 0);
+        IS(s.set[i], rc5_lowest((uint8_t)i));
+        IS(rc5_valid(s.set), 1);
+        for (k = 0; k < 20; ++k) IS(rc5_turn(&s, 2, 5, 0), 0);
+        IS(s.set[i], rc5_highest((uint8_t)i));
+        IS(rc5_valid(s.set), 1);
+        IS(rc5_turn(&s, 1, 4, 0), 0); /* one line at a time */
+    }
+    IS(hold(RC5_A), 0);
+    IS(rc5_pedal(&s, 9, 0), 0);
+    IS(rc5_turn(&s, 3, 1, 0), 0);
+    s.set[RC5_S_PAIR] = 2;
+    IS(rc5_valid(s.set), 0);
+    s.set[RC5_S_PAIR] = 6;
+    s.set[0] = RC5_FUNCTIONS;
+    IS(rc5_valid(s.set), 0);
 
     puts(failed ? "FAILED" : "RC-5 logic: all passed");
     return failed;

@@ -17,7 +17,7 @@ Fender Mustang Micro Plus.
 1. Connect the Nexfoot's **MIDI OUT** to the RC-5's **MIDI IN** with a 3.5 mm **TRS type A** MIDI cable.
    Both start on MIDI channel 1.
 2. On the RC-5, open **SETUP > CONTROL** and assign these once. They are all OFF from the factory;
-   only the memories work without them. Names can differ a little between RC-5 versions.
+   only the memories and STOP work without them. Names can differ a little between RC-5 versions.
 
 | RC-5 setting | Choose |
 | --- | --- |
@@ -36,26 +36,47 @@ The pedal starts in RC-5 mode and sends nothing until you press a switch.
 
 | Control | Press | Hold |
 | --- | --- | --- |
-| A | memory down | 10 down |
-| B | memory up | 10 up |
-| C | undo / redo | clear the loop: **A** clears, **B** cancels |
-| D | record, play or stop the loop, on every screen | |
+| A | REC/PLAY: record, play or stop the loop | |
+| B | STOP | CLEAR: then **A** clears, **B** cancels |
+| C | tap tempo | rhythm start / stop |
+| D | undo / redo | |
+| **A + B together** | next memory | |
+| **C + D together** | previous memory | |
 | Knob 1 | turn to choose a memory, then **A** loads it, **B** goes back | |
 | Knobs 2, 3, 4 | turn for loop level, rhythm level, rhythm pattern | |
 | Expression pedal | loop level | |
-| **A + B together** | Controls: **A** rhythm start / stop, **B** tap tempo, **C** back | |
-| EDIT | MIDI channel: A, B or knob 1 changes it, EDIT saves | 3 seconds: the normal Nexfoot modes |
+| EDIT | the setup menu | 3 seconds: the normal Nexfoot modes |
 
-![Memory, loop level, rhythm level and pattern](site/screen-controls.png) ![Clear question](site/screen-clear.png)
+![Memory 42 chosen but not loaded](site/screen-browse.png) ![Clear question](site/screen-clear.png)
+
+### Setup menu
+
+Press **EDIT**. **A** and **B** (or knob 1) choose a line, **C** and **D** (or knob 2) change it, and **EDIT**
+saves. The tiles above the switches always show what you chose.
+
+![Setup: B hold is clear](site/screen-setup.png)
+
+| Line | Choices |
+| --- | --- |
+| A, B, C, D PRESS and HOLD; A+B; C+D | OFF, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, -1, +10, -10, START ALL |
+| KNOB 2, 3, 4 | OFF, LOOP LEVEL, RHYTHM LEVEL, PATTERN |
+| PEDAL | OFF, LOOP LEVEL, RHYTHM LEVEL |
+| PAIR TIME | 30 to 150 ms, normally 60 |
+| MIDI CHANNEL | 1 to 16 |
 
 ### Good to know
 
 - **Overdub stays on the RC-5's own pedal.** Its MIDI functions don't include overdub.
-- Memories run from 1 to 99 and wrap around.
+- **PAIR TIME** is how long the pedal waits for the second switch of a pair, so every single press acts
+  that much later. Lower it for tighter timing, or raise it if A + B sometimes starts REC/PLAY instead.
+  With A+B set to OFF, A and B act at once.
+- REC/PLAY, STOP, START ALL, TAP TEMPO and RHYTHM act on the press, also on a switch with a hold function.
+- STOP is a MIDI Stop message. If the RC-5 ignores it, check that SYNC START in its MIDI setup is not OFF.
+- Memories run from 1 to 99 and wrap around. `--` means the pedal hasn't chosen one yet: the first step loads memory 1.
 - Amber digits are not loaded yet. A chosen memory is dropped after 8 seconds.
 - **SENT** means the pedal sent it. The pedal doesn't read the RC-5, so changes made there are not shown.
 - After loading a memory, the first turn of a level knob starts from the middle and the pattern from the
-  first, so the sound can jump. `--` means the pedal hasn't sent that value yet.
+  first, so the sound can jump.
 - Some pattern numbers aren't used by the RC-5.
   [Roland lists them](https://support.roland.com/hc/en-us/articles/34731757350299-RC-5-How-do-I-control-the-RHYTHM-PATTERN-selection-using-an-external-MIDI-controller).
 - To come back from the normal modes, double-press EDIT until the red digits appear
@@ -66,7 +87,8 @@ The pedal starts in RC-5 mode and sends nothing until you press a switch.
 | Action | MIDI |
 | --- | --- |
 | Memory 1-99 | Program Change 1-99 (0-98 on the wire) |
-| Play/stop, clear, undo/redo, rhythm, tap | CC 80-84, value 127 and then 0 |
+| STOP, START ALL | MIDI Stop, MIDI Start |
+| REC/PLAY, clear, undo/redo, rhythm, tap | CC 80-84, value 127 and then 0 |
 | Loop level, rhythm level | CC 85, 86, value 0-127 |
 | Rhythm pattern | CC 87, value 0-74 |
 

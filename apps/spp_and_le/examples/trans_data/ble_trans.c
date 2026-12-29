@@ -152,7 +152,7 @@ enum {
     MD400_PERSIST_MSG_NB_FRAME,
     MD400_PERSIST_MSG_NB_NOTIFY,
     MD400_PERSIST_MSG_BLE_PAIR,
-    MD400_PERSIST_MSG_RC5, /* arg0: the RC-5 remote's MIDI channel, 0-15 */
+    MD400_PERSIST_MSG_RC5, /* the RC-5 remote's setup */
 };
 
 static volatile u8 md400_persist_in_task;
@@ -569,7 +569,7 @@ u16 trans_comm_connected_handle_get(void)
 #define MD400_VM_BT_ENABLE_ID  104
 #define MD400_VM_PEDAL_MODE_ID 105
 #define MD400_VM_PEDAL_CAL_ID  106
-#define MD400_VM_RC5_ID      109
+#define MD400_VM_RC5_ID      110 /* 109 holds the channel of the 8-Step firmware and of 0.1.1 */
 
 enum {
     MD400_PEDAL_MODE_EXP = 0,
@@ -3049,10 +3049,11 @@ static void md400_ui_display_sync(void);
 static u8 md400_daw_active;       /* display and controls taken over */
 static u8 md400_rc5_active;     /* RC-5 remote: likewise */
 static u8 md400_rc5_leds;
-static u8 md400_rc5_saved_channel;
+static u8 md400_rc5_saved[RC5_SETTINGS];
 static rc5_t md400_rc5;
 #define MD400_RC5_LEAVE_HOLD_MS 3000
 static void md400_rc5_gesture(u8 event, u8 control);
+static void md400_rc5_wait(u32 now);
 static u8 md400_daw_waiting;
 static u8 md400_daw_requested;    /* host asked for DAW mode */
 static u8 md400_daw_user_off;     /* user left with the edit key; stay off */
@@ -6554,10 +6555,6 @@ static u8 md400_combo_within_window(u8 mask)
  * buttons are down together. */
 static u8 md400_edit_combo_nav_overlap_allowed(u8 mask)
 {
-    /* RC-5 memories: a missed A + B would load a memory, and both act on release there. */
-    if (md400_rc5_active) {
-        return (mask == (BIT(0) | BIT(1))) && !rc5_at_once(&md400_rc5, RC5_A);
-    }
     if (md400_ui_mode != MD400_UI_MODE_EDIT) {
         return 0;
     }
@@ -6892,6 +6889,7 @@ static void md400_gesture_tick(void *priv)
     u8 i;
 
     (void)priv;
+    md400_rc5_wait(now);
 
     if (md400_combo_mask && !md400_combo_long_sent &&
         ((now - md400_combo_start_ms) >= MD400_ENCODER_LONG_MS)) {
@@ -7449,47 +7447,60 @@ static void md400_daw_timer_tick(void *priv)
 }
 
 /* ---- RC-5 remote: the pedal starts in it ----
- * A / B: memory down / up, held: by ten. C: undo or redo, held: clear, after a question.
- * D: the loop: record, play or stop. Knob 1: choose a memory, then A loads it or B goes back.
- * Knobs 2-4: loop level, rhythm level, rhythm pattern. Expression pedal: loop level.
- * A + B together: rhythm start / stop and tap tempo; see md400_rc5.h.
- * EDIT: MIDI channel. Hold EDIT for 3 seconds: the normal Nexfoot modes.
+ * What the switches, knobs 2-4 and the expression pedal do is chosen in the setup menu; see
+ * md400_rc5.h. Knob 1: choose a memory on the screen, then A loads it or B goes back.
+ * EDIT: the setup menu. Hold EDIT for 3 seconds: the normal Nexfoot modes.
  * There, double-press EDIT: MIDI -> PEDAL -> RC-5. */
+#define MD400_RC5_RECORD (RC5_SETTINGS + 3) /* 'R', version, settings, sum */
+
+static u8 md400_rc5_sum(const u8 *record)
+{
+    u8 i, sum = 0x5a;
+
+    for (i = 0; i < MD400_RC5_RECORD - 1; i++) {
+        sum = (u8)(sum * 3 + record[i]);
+    }
+    return sum;
+}
+
 static void md400_rc5_load(void)
 {
-    u8 saved[3];
+    static u8 record[MD400_RC5_RECORD];
 
-    rc5_init(&md400_rc5, 0);
-    if ((syscfg_read(MD400_VM_RC5_ID, saved, sizeof(saved)) == (int)sizeof(saved)) &&
-        (saved[0] == 'R') && (saved[1] < 16) && (saved[2] == (u8)~saved[1])) {
-        md400_rc5.channel = saved[1];
+    rc5_init(&md400_rc5);
+    if ((syscfg_read(MD400_VM_RC5_ID, record, sizeof(record)) == (int)sizeof(record)) &&
+        (record[0] == 'R') && (record[1] == 1) &&
+        (record[MD400_RC5_RECORD - 1] == md400_rc5_sum(record)) && rc5_valid(record + 2)) {
+        memcpy(md400_rc5.set, record + 2, RC5_SETTINGS);
     }
-    md400_rc5_saved_channel = md400_rc5.channel;
+    memcpy(md400_rc5_saved, md400_rc5.set, RC5_SETTINGS);
 }
 
 /* On app_core only, like every other flash write. */
-static void md400_rc5_save_now(u8 channel)
+static void md400_rc5_save_now(void)
 {
-    u8 saved[3];
+    static u8 record[MD400_RC5_RECORD];
 
-    saved[0] = 'R'; /* not another firmware's channel */
-    saved[1] = channel;
-    saved[2] = (u8)~channel;
-    if (syscfg_write(MD400_VM_RC5_ID, saved, sizeof(saved)) == (int)sizeof(saved)) {
-        md400_rc5_saved_channel = channel;
+    record[0] = 'R';
+    record[1] = 1;
+    memcpy(record + 2, md400_rc5.set, RC5_SETTINGS);
+    record[MD400_RC5_RECORD - 1] = md400_rc5_sum(record);
+    if (syscfg_write(MD400_VM_RC5_ID, record, sizeof(record)) == (int)sizeof(record)) {
+        memcpy(md400_rc5_saved, record + 2, RC5_SETTINGS);
     } else {
         md400_rc5.failed = 1;
     }
 }
 
-static void md400_rc5_settings_close(void)
+static void md400_rc5_setup_close(void)
 {
-    if (!md400_rc5.settings) {
+    if (!md400_rc5.setup) {
         return;
     }
-    md400_rc5.settings = 0;
-    if ((md400_rc5.channel != md400_rc5_saved_channel) &&
-        md400_persist_submit(MD400_PERSIST_MSG_RC5, md400_rc5.channel, 0)) {
+    rc5_finish(&md400_rc5);
+    md400_rc5.setup = 0;
+    if (memcmp(md400_rc5.set, md400_rc5_saved, RC5_SETTINGS) &&
+        md400_persist_submit(MD400_PERSIST_MSG_RC5, 0, 0)) {
         md400_rc5.failed = 1;
     }
 }
@@ -7515,8 +7526,10 @@ static void md400_rc5_leave(void)
     if (!md400_rc5_active) {
         return;
     }
-    md400_rc5_settings_close();
-    md400_rc5.clearing = md400_rc5.controls = 0;
+    md400_rc5_setup_close();
+    md400_rc5.clearing = 0;
+    rc5_stop_browsing(&md400_rc5);
+    memset(md400_rc5.phase, RC5_IDLE, sizeof(md400_rc5.phase));
     md400_rc5_active = 0;
     md400_daw_reset_gestures();
     md400_display_rc5_set_active(0);
@@ -7527,7 +7540,7 @@ static void md400_rc5_leave(void)
 static void md400_rc5_send(u16 message)
 {
     u8 midi[2][3], size = 0, i;
-    u8 count = rc5_midi(message, md400_rc5.channel, midi, &size);
+    u8 count = rc5_midi(message, md400_rc5.set[RC5_S_CHANNEL], midi, &size);
 
     for (i = 0; i < count; i++) {
         md400_send_all_short(midi[i], size);
@@ -7553,27 +7566,21 @@ static void md400_rc5_expression(u8 value)
     md400_rc5_send(rc5_pedal(&md400_rc5, value, sys_timer_get_ms()));
 }
 
+/* Only the press and the release: rc5_t tells pairs and holds apart itself. */
 static void md400_rc5_gesture(u8 event, u8 control)
 {
-    u8 held = (event == MD400_EVENT_ENCODER_LONG);
+    if (event == MD400_EVENT_ENCODER_PRESS) {
+        md400_rc5_send(rc5_down(&md400_rc5, control - 1, sys_timer_get_ms()));
+    } else if (event == MD400_EVENT_ENCODER_RELEASE) {
+        md400_rc5_send(rc5_up(&md400_rc5, control - 1, sys_timer_get_ms()));
+    }
+}
 
-    if (event == MD400_EVENT_COMBO_PRESS) { /* control is a mask here */
-        if (control == (BIT(0) | BIT(1))) {
-            rc5_open_controls(&md400_rc5);
-        }
-        return;
+static void md400_rc5_wait(u32 now)
+{
+    if (md400_rc5_active) {
+        md400_rc5_send(rc5_wait(&md400_rc5, now));
     }
-    if ((control < 1) || (control > MD400_ENCODER_COUNT)) {
-        return;
-    }
-    if (rc5_at_once(&md400_rc5, control)) {
-        if (event != MD400_EVENT_ENCODER_PRESS) {
-            return;
-        }
-    } else if (!held && (event != MD400_EVENT_ENCODER_SHORT)) {
-        return;
-    }
-    md400_rc5_send(rc5_press(&md400_rc5, control, held, sys_timer_get_ms()));
 }
 
 static void md400_rc5_rotate(u8 encoder, u8 value, u8 event)
@@ -7604,10 +7611,10 @@ static u8 md400_rc5_edit_key(u8 event)
         if (event == MD400_EVENT_EDIT_SHORT) {
             if (md400_rc5.clearing) {
                 md400_rc5.clearing = 0;
-            } else if (md400_rc5.settings) {
-                md400_rc5_settings_close();
+            } else if (md400_rc5.setup) {
+                md400_rc5_setup_close();
             } else {
-                md400_rc5.settings = 1;
+                rc5_open_setup(&md400_rc5);
             }
         }
         return 1;
@@ -7631,7 +7638,7 @@ void md400_rc5_view_get(rc5_view_t *view)
     view->s = md400_rc5;
     view->leaving = md400_edit_key_stable &&
                     (md400_edit_key_press_ticks >= (1000 / MD400_EDIT_KEY_SCAN_MS));
-    leds = (!md400_rc5.settings && !md400_rc5.controls && (md400_rc5.clearing || rc5_waiting(&md400_rc5))) ? BIT(0) : 0;
+    leds = (md400_rc5.clearing || md400_rc5.browsing) ? BIT(0) : 0;
     if (leds != md400_rc5_leds) {
         md400_rc5_leds = leds;
         md400_led_sync();
@@ -12758,7 +12765,7 @@ static void md400_persist_app_callback(void *priv)
             break;
 
         case MD400_PERSIST_MSG_RC5:
-            md400_rc5_save_now(msg.arg0);
+            md400_rc5_save_now();
             break;
 
         case MD400_PERSIST_MSG_FOOT_MODE:

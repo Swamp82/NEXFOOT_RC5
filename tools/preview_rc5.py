@@ -49,41 +49,54 @@ static void show(const char *file)
 }
 int main(void)
 {
-    int i, k;
+    int i, k; uint32_t t = 0;
     memset(screen, 0x55, sizeof(screen));
-    rc5_init(&v.s, 0); v.dots = 3;
+#define TAP(n) (rc5_down(&v.s, n, t), rc5_up(&v.s, n, t))
+#define PAIR(a, b) (rc5_down(&v.s, a, t), rc5_down(&v.s, b, t), rc5_up(&v.s, a, t), rc5_up(&v.s, b, t))
+#define HOLD(n) (rc5_down(&v.s, n, t), t += 200, rc5_wait(&v.s, t), t += 900, rc5_wait(&v.s, t), rc5_up(&v.s, n, t))
+    rc5_init(&v.s); v.dots = 3;
     show("screen-start.ppm");
-    rc5_press(&v.s, RC5_C, 1, 0); show("clear-unknown.ppm"); rc5_press(&v.s, RC5_B, 0, 0);
-    rc5_press(&v.s, RC5_A, 0, 0); show("first.ppm");
-    v.s.loaded = v.s.shown = 7; rc5_press(&v.s, RC5_B, 1, 0); rc5_press(&v.s, RC5_B, 1, 0); show("screen-memory.ppm");
-    rc5_press(&v.s, RC5_D, 0, 0); show("play.ppm");
-    rc5_press(&v.s, RC5_C, 0, 0); show("undo.ppm");
-    rc5_turn(&v.s, 1, 15, 0); show("screen-browse.ppm");
+    HOLD(RC5_B); show("clear-unknown.ppm"); TAP(RC5_B);
+    PAIR(RC5_A, RC5_B); show("first.ppm");
+    rc5_load(&v.s, 26); PAIR(RC5_A, RC5_B); show("screen-memory.ppm");
+    TAP(RC5_A); show("screen-play.ppm");
+    TAP(RC5_B); show("stop.ppm");
+    TAP(RC5_D); show("undo.ppm");
+    rc5_turn(&v.s, 1, 15, t); show("screen-browse.ppm");
     v.leaving = 1; show("leaving.ppm"); v.leaving = 0;
-    rc5_press(&v.s, RC5_B, 0, 0); rc5_press(&v.s, RC5_C, 1, 0); show("screen-clear.ppm");
-    rc5_press(&v.s, RC5_A, 0, 0); show("cleared.ppm");
-    v.s.settings = 1; v.s.channel = 9; show("screen-channel.ppm");
-    v.s.settings = 0; v.s.failed = 1; show("not-saved.ppm");
-    v.s.failed = 0; v.dots = 1; v.red = 1; v.s.shown = v.s.loaded = 99; show("battery.ppm");
-    v.dots = 3; v.red = 0; v.s.channel = 0; v.s.loaded = v.s.shown = 27;
-    rc5_turn(&v.s, 2, 21, 0); show("screen-level.ppm");
-    rc5_turn(&v.s, 3, 63, 0); show("rhythm-level.ppm");
-    rc5_turn(&v.s, 4, 1, 0); show("pattern.ppm");
-    rc5_init(&v.s, 0); rc5_open_controls(&v.s); show("controls-new.ppm");
-    v.s.loaded = v.s.shown = 27; rc5_turn(&v.s, 2, 21, 0); rc5_turn(&v.s, 3, -20, 0);
-    for (i = 0; i < 14; ++i) rc5_turn(&v.s, 4, 1, 0);
-    show("screen-controls.ppm");
-    v.leaving = 1; show("controls-leaving.ppm"); v.leaving = 0;
+    HOLD(RC5_C); show("browse-rhythm.ppm");
+    TAP(RC5_B); HOLD(RC5_B); show("screen-clear.ppm");
+    TAP(RC5_A); show("cleared.ppm");
+    v.s.failed = 1; show("not-saved.ppm"); v.s.failed = 0;
+    rc5_turn(&v.s, 2, 21, t); show("screen-level.ppm");
+    rc5_turn(&v.s, 4, 1, t); show("pattern.ppm");
+    rc5_open_setup(&v.s); show("setup-first.ppm");
+    for (i = 0; i < 3; ++i) TAP(RC5_B);
+    show("screen-setup.ppm");
+    for (i = 0; i < 8; ++i) TAP(RC5_B);
+    show("setup-knob.ppm");
+    for (i = 0; i < 3; ++i) TAP(RC5_B);
+    show("setup-pair.ppm"); TAP(RC5_B); TAP(RC5_D); show("setup-channel.ppm");
+    v.s.setup = 0; v.dots = 1; v.red = 1;
+    v.s.set[0] = RC5_F_UNDO; v.s.set[1] = RC5_F_CLEAR; v.s.set[2] = RC5_F_UP_10; v.s.set[3] = RC5_F_DOWN_10;
+    v.s.set[4] = RC5_F_RHYTHM; v.s.set[5] = RC5_F_OFF; v.s.set[6] = RC5_F_OFF; v.s.set[7] = RC5_F_START;
+    v.s.set[8] = RC5_F_RHYTHM; v.s.set[9] = RC5_F_OFF;
+    show("other-setup.ppm");
     /* every order of states, checked but not kept */
-    for (i = 0; i < 6000; ++i) {
-        k = (i * 7919 + i / 13) % 9;
-        if (k < 5) rc5_press(&v.s, (uint8_t)(k % 4 + 1), (uint8_t)(i / 3 & 1), 0);
-        else if (k < 7) rc5_turn(&v.s, (uint8_t)(i % 4 + 1), k == 5 ? 3 : -4, 0);
-        else if (k == 7) v.s.settings ^= 1;
-        else { v.leaving ^= 1; v.dots = (uint8_t)(i % 4); v.red = (uint8_t)(i / 5 % 2); if (!(i % 50)) rc5_init(&v.s, 3); }
-        if (k == 4 && i % 3 == 0) rc5_pedal(&v.s, (uint8_t)(i % 128), 0);
-        if (i % 11 == 0) rc5_open_controls(&v.s);
-        if (i % 7 == 0) rc5_tick(&v.s, i % 2 ? 2000 : 20000);
+    for (i = 0; i < 8000; ++i) {
+        k = (i * 7919 + i / 13) % 11;
+        t += (uint32_t)(i % 7 * 40);
+        if (k < 4) rc5_down(&v.s, (uint8_t)k, t);
+        else if (k < 7) rc5_up(&v.s, (uint8_t)(i % 4), t);
+        else if (k < 9) rc5_turn(&v.s, (uint8_t)(i % 4 + 1), k == 7 ? 3 : -4, t);
+        else if (k == 9) { if (v.s.setup) v.s.setup = 0; else if (i % 3 == 0) rc5_open_setup(&v.s); }
+        else { v.leaving ^= 1; v.dots = (uint8_t)(i % 4); v.red = (uint8_t)(i / 5 % 2); if (!(i % 50)) {
+            uint8_t kept[RC5_SETTINGS]; /* assignments only ever change in the setup menu */
+            memcpy(kept, v.s.set, sizeof(kept)); rc5_init(&v.s); memcpy(v.s.set, kept, sizeof(kept)); } }
+        if (i % 9 == 0) rc5_pedal(&v.s, (uint8_t)(i % 128), t);
+        rc5_wait(&v.s, t);
+        if (i % 5 == 0) rc5_tick(&v.s, t);
+        if (!rc5_valid(v.s.set)) { printf("invalid setup\n"); bad = 1; }
         show("");
     }
     if (outside) printf("%d pixels outside the screen\n", outside);

@@ -4628,7 +4628,9 @@ void md400_display_rc5_set_active(u8 active)
     local_irq_enable();
 }
 
-static void md400_rc5_tick(void)
+static u8 md400_rc5_due; /* the RC-5 screen has its turn */
+
+static __attribute__((noinline)) void md400_rc5_tick(void)
 {
     static rc5_view_t view; /* the systimer stack is small */
 
@@ -4642,12 +4644,10 @@ static void md400_rc5_tick(void)
     }
 }
 
-static void md400_display_refresh_tick(void *priv)
+static __attribute__((noinline)) void md400_display_refresh_all(void)
 {
     u8 i;
     u8 drained;
-
-    (void)priv;
 
     if (!md400_lcd_ready || md400_display_drawing) {
         return;
@@ -4672,8 +4672,7 @@ static void md400_display_refresh_tick(void *priv)
     }
 
     if (md400_rc5_view_active) {
-        md400_rc5_tick();
-        md400_display_drawing = 0;
+        md400_rc5_due = 1; /* md400_display_drawing stays set until it is painted */
         return;
     }
 
@@ -4820,6 +4819,19 @@ static void md400_display_refresh_tick(void *priv)
     }
 #endif
     md400_display_drawing = 0;
+}
+
+/* The systimer stack is small and the function above has a large frame, so the RC-5 screen is
+ * painted after it has returned, not from inside it. */
+static void md400_display_refresh_tick(void *priv)
+{
+    (void)priv;
+    md400_display_refresh_all();
+    if (md400_rc5_due) {
+        md400_rc5_due = 0;
+        md400_rc5_tick();
+        md400_display_drawing = 0;
+    }
 }
 
 u8 md400_display_pixel_capture_request(void)
