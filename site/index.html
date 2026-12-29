@@ -93,7 +93,7 @@ footer{border-top:1px solid var(--line);margin-top:4rem;padding-top:1.5rem;font-
 <figure class="screen"><img src="screen-memory.png" width="320" height="176" alt="The pedal's screen: memory 27 in large red digits, with record, stop, tap and undo above the footswitches"></figure>
 </div>
 
-<div class="note"><p><strong>Not tried on a real RC-5 yet.</strong> It follows BOSS's published MIDI information and users' reports. This is unofficial firmware, so you install it at your own risk.</p></div>
+<div class="note"><p><strong>Early version.</strong> First tried on a real RC-5 in December 2026. Not every function has been confirmed yet. This is unofficial firmware, so you install it at your own risk.</p></div>
 
 <section id="connect">
 <h2>Set up</h2>
@@ -116,6 +116,7 @@ footer{border-top:1px solid var(--line);margin-top:4rem;padding-top:1.5rem;font-
 </tbody></table></div>
 <p class="dim" style="margin-top:1rem">The names can differ a little between RC-5 versions. Memories and STOP work without this table.</p>
 <details><summary>Memories change, but the other controls do nothing</summary><p>The controllers aren't assigned yet. Check the table above, on the RC-5 itself.</p></details>
+<details><summary>Can I use USB instead of the MIDI cable?</summary><p>The Nexfoot also sends everything from its USB-A host port, and the RC-5 has responded to it that way. In the same test the RC-5 once showed <strong>System Error 87</strong>, for a reason we don't know yet, so the MIDI cable is the safer choice. Back up your loops before you try USB, and never connect both cables: every command could arrive twice.</p></details>
 <details><summary>STOP does nothing</summary><p>STOP is a MIDI Stop message. In the RC-5's SETUP, under MIDI, check that <strong>SYNC START</strong> is not OFF.</p></details>
 <details><summary>Nothing happens on the RC-5</summary><p>Check the cable first: 3.5 mm MIDI cables come in type A and type B, and the wrong one stays silent. Push both plugs fully in, and use MIDI IN on the RC-5.</p>
 <p>Then check the channel. In the RC-5's SETUP, under MIDI, set <strong>RX CTL CH</strong> to the channel on the Nexfoot's screen, or <strong>OMNI</strong> to ON.</p></details>

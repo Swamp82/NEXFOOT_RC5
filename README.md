@@ -7,8 +7,8 @@ Also for the Nexfoot: [NEXFOOT 8-Step Controller](https://swampguitargear.github
 Electro-Harmonix 8-Step Program, and [NEXFOOT MMP](https://swampguitargear.github.io/NEXFOOT_MMP/) for the
 Fender Mustang Micro Plus.
 
-> **Unofficial, and not tried on a real RC-5 yet.** It follows BOSS's published MIDI information and
-> users' reports. You install it at your own risk.
+> **Unofficial, early version.** First tried on a real RC-5 in December 2026. Not every function has been
+> confirmed yet. You install it at your own risk.
 
 ![Memory 27 on a two-digit red display](site/screen-memory.png)
 
@@ -71,6 +71,8 @@ saves. The tiles above the switches always show what you chose.
   that much later. Lower it for tighter timing, or raise it if A + B sometimes starts REC/PLAY instead.
   With A+B set to OFF, A and B act at once.
 - REC/PLAY, STOP, START ALL, TAP TEMPO and RHYTHM act on the press, also on a switch with a hold function.
+- The Nexfoot's USB-A host port sends the same commands, and the RC-5 has responded to it. It also once showed
+  System Error 87 in that test, cause unknown, so prefer the MIDI cable. Never connect both.
 - STOP is a MIDI Stop message. If the RC-5 ignores it, check that SYNC START in its MIDI setup is not OFF.
 - Memories run from 1 to 99 and wrap around. `--` means the pedal hasn't chosen one yet: the first step loads memory 1.
 - Amber digits are not loaded yet. A chosen memory is dropped after 8 seconds.
