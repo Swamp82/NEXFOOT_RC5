@@ -51,23 +51,26 @@ The pedal starts in RC-5 mode and sends nothing until you press a switch.
 
 ### Setup menu
 
-Press **EDIT**. **A** and **B** (or knob 1) choose a line, **C** and **D** (or knob 2) change it, and **EDIT**
-saves. The tiles above the switches always show what you chose.
+Press **EDIT**. The switches choose a page and each knob changes its own column. **EDIT** saves.
+The tiles above the switches always show what you chose.
 
-![Setup: B hold is clear](site/screen-setup.png)
+| Switch | Page | Knob 1 | Knob 2 | Knob 3 | Knob 4 |
+| --- | --- | --- | --- | --- | --- |
+| A | PRESS | A | B | C | D |
+| B | HOLD | hold A | hold B | hold C | hold D |
+| C | PAIRS | A + B | C + D | pair time | MIDI channel |
+| D | KNOBS | expression pedal | knob 2 | knob 3 | knob 4 |
 
-| Line | Choices |
-| --- | --- |
-| A, B, C, D PRESS and HOLD; A+B; C+D | OFF, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, -1, +10, -10, START ALL |
-| KNOB 2, 3, 4 | OFF, LOOP LEVEL, RHYTHM LEVEL, PATTERN |
-| PEDAL | OFF, LOOP LEVEL, RHYTHM LEVEL |
-| PAIR TIME | 30 to 150 ms, normally 60 |
-| MIDI CHANNEL | 1 to 16 |
+![Setup: what a press of A, B, C and D does](site/screen-setup.png) ![Setup: what holding them does](site/screen-setup-hold.png)
+
+- Switches and pairs: OFF, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, -1, +10, -10, START ALL
+- Knobs: OFF, loop level, rhythm level, pattern. Expression pedal: OFF, loop level, rhythm level.
+- Pair time: 30 to 150 ms, normally 60. MIDI channel: 1 to 16.
 
 ### Good to know
 
 - **Overdub stays on the RC-5's own pedal.** Its MIDI functions don't include overdub.
-- **PAIR TIME** is how long the pedal waits for the second switch of a pair, so every single press acts
+- **Pair time** is how long the pedal waits for the second switch of a pair, so every single press acts
   that much later. Lower it for tighter timing, or raise it if A + B sometimes starts REC/PLAY instead.
   With A+B set to OFF, A and B act at once.
 - REC/PLAY, STOP, START ALL, TAP TEMPO and RHYTHM act on the press, also on a switch with a hold function.

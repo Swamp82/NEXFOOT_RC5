@@ -53,7 +53,7 @@ static int pair(uint8_t a, uint8_t b, uint32_t apart)
 int main(void)
 {
     uint8_t midi[2][3], size;
-    int i;
+    int i, seen[RC5_SETTINGS] = {0};
 
     /* The bytes: memory 1 is program number 1, which MIDI sends as 0. */
     IS(rc5_midi(0, 0, midi, &size), 0);
@@ -250,24 +250,34 @@ int main(void)
     rc5_open_setup(&s);
     IS(rc5_wait(&s, t + 2000), 0);
     IS(rc5_up(&s, RC5_D, t + 2000), 0);
-    IS(tap(RC5_A), 0);
-    IS(s.item, RC5_SETTINGS - 1);
-    IS(tap(RC5_B), 0);
-    IS(s.item, 0);
-    for (i = 0; i < RC5_SETTINGS; ++i) {
-        int k;
-        IS(s.item, i);
-        for (k = 0; k < 20; ++k) IS(tap(RC5_C), 0);
-        IS(s.set[i], rc5_lowest((uint8_t)i));
+    IS(s.page, RC5_PAGE_PRESS);
+    for (i = 0; i < RC5_SETTINGS; ++i) { /* every setting: one switch, one knob, and nothing else changes */
+        int k, page = i / 4, column = i % 4, item;
+        uint8_t before[RC5_SETTINGS];
+        IS(tap((uint8_t)page), 0);
+        IS(s.page, page);
+        item = rc5_setting((uint8_t)page, (uint8_t)column);
+        IS(seen[item]++, 0);
+        for (k = 0; k < RC5_SETTINGS; ++k) before[k] = s.set[k];
+        for (k = 0; k < 20; ++k) IS(rc5_turn(&s, (uint8_t)(column + 1), -5, 0), 0);
+        IS(s.set[item], rc5_lowest((uint8_t)item));
         IS(rc5_valid(s.set), 1);
-        for (k = 0; k < 20; ++k) IS(rc5_turn(&s, 2, 5, 0), 0);
-        IS(s.set[i], rc5_highest((uint8_t)i));
+        IS(rc5_turn(&s, (uint8_t)(column + 1), 5, 0), 0); /* one choice at a time */
+        IS(s.set[item], rc5_lowest((uint8_t)item) + 1);
+        for (k = 0; k < 20; ++k) IS(rc5_turn(&s, (uint8_t)(column + 1), 5, 0), 0);
+        IS(s.set[item], rc5_highest((uint8_t)item));
         IS(rc5_valid(s.set), 1);
-        IS(rc5_turn(&s, 1, 4, 0), 0); /* one line at a time */
+        for (k = 0; k < RC5_SETTINGS; ++k) if (k != item) IS(s.set[k], before[k]);
     }
+    IS(rc5_setting(RC5_PAGE_PRESS, 3), 2 * RC5_D + RC5_S_PRESS);
+    IS(rc5_setting(RC5_PAGE_HOLD, 1), 2 * RC5_B + RC5_S_HOLD);
+    IS(rc5_setting(RC5_PAGE_KNOBS, 1), RC5_S_KNOB_2);
+    IS(rc5_turn(&s, 0, 1, 0), 0);
+    IS(rc5_turn(&s, 5, 1, 0), 0);
     IS(hold(RC5_A), 0);
     IS(rc5_pedal(&s, 9, 0), 0);
-    IS(rc5_turn(&s, 3, 1, 0), 0);
+    rc5_open_setup(&s);
+    IS(s.page, RC5_PAGE_PRESS); /* always starts there */
     s.set[RC5_S_PAIR] = 2;
     IS(rc5_valid(s.set), 0);
     s.set[RC5_S_PAIR] = 6;

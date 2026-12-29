@@ -153,7 +153,7 @@ footer{border-top:1px solid var(--line);margin-top:4rem;padding-top:1.5rem;font-
 <p class="dim">Knobs 2, 3 and 4 control loop level, rhythm level and rhythm pattern.</p>
 </div>
 <div>
-<figure class="screen"><img src="screen-setup.png" width="320" height="176" alt="Setup, line 4 of 16: B hold is clear"></figure>
+<figure class="screen"><img src="screen-setup.png" width="320" height="176" alt="Setup: A is record, B stop, C tap tempo and D undo, one column per knob"></figure>
 <h3>Make it yours</h3>
 <p class="dim">Press the edit button to choose what every switch, knob and pedal does.</p>
 </div>
@@ -173,17 +173,17 @@ footer{border-top:1px solid var(--line);margin-top:4rem;padding-top:1.5rem;font-
 <dt>Hold the edit button for 3 seconds</dt><dd>Leaves for the normal Nexfoot screens and settings. Switch the pedal off and on to come back.</dd>
 </dl>
 <h3 style="margin-top:2.2rem">Setup menu</h3>
-<p>Press the edit button. A and B, or knob 1, choose a line. C and D, or knob 2, change it. Press edit again to save.</p>
+<p>Press the edit button. The switches choose a page and each knob changes its own column. Press edit again to save.</p>
 <div class="scroll"><table>
-<thead><tr><th scope="col">Line</th><th scope="col">Choices</th></tr></thead>
+<thead><tr><th scope="col">Switch</th><th scope="col">Page</th><th scope="col">Knob 1</th><th scope="col">Knob 2</th><th scope="col">Knob 3</th><th scope="col">Knob 4</th></tr></thead>
 <tbody>
-<tr><td>Press and hold of A, B, C and D, and the pairs A+B and C+D</td><td>Off, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, −1, +10, −10, START ALL</td></tr>
-<tr><td>Knobs 2, 3 and 4</td><td>Off, loop level, rhythm level, pattern</td></tr>
-<tr><td>Expression pedal</td><td>Off, loop level, rhythm level</td></tr>
-<tr><td>Pair time</td><td>30 to 150 ms, normally 60</td></tr>
-<tr><td>MIDI channel</td><td>1 to 16</td></tr>
+<tr><td>A</td><td>Press</td><td>A</td><td>B</td><td>C</td><td>D</td></tr>
+<tr><td>B</td><td>Hold</td><td>Hold A</td><td>Hold B</td><td>Hold C</td><td>Hold D</td></tr>
+<tr><td>C</td><td>Pairs</td><td>A+B</td><td>C+D</td><td>Pair time</td><td>MIDI channel</td></tr>
+<tr><td>D</td><td>Knobs</td><td>Pedal</td><td>Knob 2</td><td>Knob 3</td><td>Knob 4</td></tr>
 </tbody></table></div>
-<p class="dim" style="margin-top:1rem"><strong>Pair time</strong> is how long the pedal waits for the second switch of a pair, so every single press acts that much later. Lower it for tighter timing, or raise it if A and B together sometimes start REC/PLAY instead. With A+B off, A and B act at once.</p>
+<p class="dim" style="margin-top:1rem">Switches and pairs can be off, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, −1, +10, −10 or START ALL. Knobs can be off, loop level, rhythm level or pattern, and the expression pedal off, loop level or rhythm level.</p>
+<p class="dim"><strong>Pair time</strong> is how long the pedal waits for the second switch of a pair, so every single press acts that much later. Lower it for tighter timing, or raise it if A and B together sometimes start REC/PLAY instead. With A+B off, A and B act at once.</p>
 <p class="dim" style="margin-top:1.6rem">The pedal shows what it sent, not what the RC-5 is doing, so changes made on the RC-5 itself don't appear. It can't read the RC-5's levels either: after loading a memory, the first turn of a level knob starts from the middle and the pattern from the first, so the sound can jump.</p>
 <details><summary>MIDI messages it sends</summary>
 <div class="scroll"><table>

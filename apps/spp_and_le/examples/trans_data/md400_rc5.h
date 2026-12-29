@@ -44,11 +44,14 @@ enum { RC5_F_OFF, RC5_F_PLAY, RC5_F_STOP, RC5_F_CLEAR, RC5_F_UNDO, RC5_F_TAP, RC
 /* places in value[]; a knob's or pedal's setting is this + 1, or 0 for off */
 enum { RC5_V_LOOP, RC5_V_RHYTHM, RC5_V_PATTERN, RC5_VALUES };
 
-/* The setup menu, in its order: places in set[]. The order is stored too. */
+/* The settings: places in set[]. The order is stored on the pedal. */
 enum { RC5_S_PRESS, RC5_S_HOLD, /* of A, then B, C and D */
        RC5_S_AB = 2 * RC5_SWITCHES, RC5_S_CD, RC5_S_KNOB_2, RC5_S_KNOB_3, RC5_S_KNOB_4, RC5_S_PEDAL,
        RC5_S_PAIR, /* how long to wait for the second switch of a pair, in 10 ms */
        RC5_S_CHANNEL, RC5_SETTINGS };
+
+/* The setup menu: switches A-D choose a page, and each knob changes its own column. */
+enum { RC5_PAGE_PRESS, RC5_PAGE_HOLD, RC5_PAGE_PAIRS, RC5_PAGE_KNOBS, RC5_PAGES };
 
 /* A switch on its way */
 enum { RC5_IDLE, RC5_PAIRING, RC5_HOLDING, RC5_UNDECIDED, RC5_FINISHED };
@@ -59,7 +62,7 @@ typedef struct {
     uint8_t shown;    /* on the screen: differs from loaded while browsing */
     uint8_t browsing; /* a memory was dialled: A loads it, B goes back */
     uint8_t setup;    /* the setup menu is open */
-    uint8_t item;     /* its line */
+    uint8_t page;     /* its page */
     uint8_t failed;   /* the setup could not be stored */
     uint8_t clearing; /* asking whether to clear the loop */
     uint8_t sent;     /* the function sent last, RC5_F_UP for any memory, or RC5_F_OFF */
@@ -134,7 +137,7 @@ static inline void rc5_init(rc5_t *s)
     rc5_forget(s);
     s->loaded = RC5_NONE;
     s->shown = 1;
-    s->browsing = s->setup = s->item = s->failed = s->clearing = 0;
+    s->browsing = s->setup = s->page = s->failed = s->clearing = 0;
     s->sent = RC5_F_OFF;
     s->turned = s->moved = 0;
 }
@@ -224,15 +227,19 @@ static inline uint16_t rc5_single(rc5_t *s, uint8_t i, uint32_t now)
     return rc5_run(s, press, now);
 }
 
-static inline void rc5_setup_change(rc5_t *s, int by)
+/* The setting in a column, 0-3, of a page. Knobs 2-4 are in their own columns. */
+static inline uint8_t rc5_setting(uint8_t page, uint8_t column)
 {
-    int to = s->set[s->item] + (by > 0 ? 1 : -1);
-    if (to >= rc5_lowest(s->item) && to <= rc5_highest(s->item)) s->set[s->item] = (uint8_t)to;
+    static const uint8_t other[2][4] = {{RC5_S_AB, RC5_S_CD, RC5_S_PAIR, RC5_S_CHANNEL},
+                                        {RC5_S_PEDAL, RC5_S_KNOB_2, RC5_S_KNOB_3, RC5_S_KNOB_4}};
+    return page < RC5_PAGE_PAIRS ? (uint8_t)(2 * column + page) : other[page - RC5_PAGE_PAIRS][column];
 }
 
-static inline void rc5_setup_move(rc5_t *s, int by)
+static inline void rc5_setup_turn(rc5_t *s, uint8_t column, int by)
 {
-    s->item = (uint8_t)((s->item + (by > 0 ? 1 : RC5_SETTINGS - 1)) % RC5_SETTINGS);
+    uint8_t item = rc5_setting(s->page, column);
+    int to = s->set[item] + (by > 0 ? 1 : -1);
+    if (to >= rc5_lowest(item) && to <= rc5_highest(item)) s->set[item] = (uint8_t)to;
 }
 
 static inline void rc5_open_setup(rc5_t *s)
@@ -240,6 +247,7 @@ static inline void rc5_open_setup(rc5_t *s)
     rc5_stop_browsing(s);
     rc5_finish(s);
     s->knob = s->failed = 0;
+    s->page = RC5_PAGE_PRESS;
     s->setup = 1;
 }
 
@@ -252,8 +260,7 @@ static inline uint16_t rc5_down(rc5_t *s, uint8_t i, uint32_t now)
     s->phase[i] = RC5_FINISHED;
     s->down[i] = now;
     if (s->setup) {
-        if (i < RC5_C) rc5_setup_move(s, i == RC5_A ? -1 : 1);
-        else rc5_setup_change(s, i == RC5_C ? -1 : 1);
+        s->page = i;
         return 0;
     }
     if (s->clearing) {
@@ -327,12 +334,11 @@ static inline uint16_t rc5_turn(rc5_t *s, uint8_t knob, int by, uint32_t now)
     uint8_t which, high = 127;
     int to;
 
+    if (knob < 1 || knob > 4 || s->clearing) return 0;
     if (s->setup) {
-        if (knob == 1) rc5_setup_move(s, by);
-        if (knob == 2) rc5_setup_change(s, by);
+        rc5_setup_turn(s, knob - 1, by);
         return 0;
     }
-    if (knob < 1 || knob > 4 || s->clearing) return 0;
     if (knob == 1) {
         if (s->loaded == RC5_NONE && !s->browsing) by = 0; /* start at memory 1 */
         s->shown = rc5_wrap(s->shown, by);

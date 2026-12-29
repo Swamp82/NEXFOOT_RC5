@@ -33,7 +33,7 @@ typedef struct {
     uint16_t ink;
     const char *title, *status[2];
     uint8_t value;
-    uint8_t setup, item, setting; /* the setup menu */
+    uint8_t setup, setup_page, setting[4]; /* the setup menu */
 } rc5_drawn_t;
 
 /* Horizontal segments taper at the ends, vertical ones at the top and bottom. */
@@ -152,62 +152,87 @@ static const char *r5_short(uint8_t function)
     return names[function];
 }
 
+/* The small line under a function */
+static const char *r5_more(uint8_t function)
+{
+    static const char *const more[RC5_FUNCTIONS] = {"", "PLAY/STOP", "LOOP", "LOOP", "REDO", "TEMPO", "START/STOP",
+        "", "", "", "", "ALL"};
+    return more[function];
+}
+
+/* One setting: its value, large, and what it means, small. The column is the knob's. */
+static __attribute__((noinline)) void r5_setting(uint8_t column, uint8_t item, uint8_t value)
+{
+    static const char *const levels[RC5_VALUES + 1] = {"OFF", "LOOP", "RHYTHM", "BEAT"};
+    static const char *const kinds[RC5_VALUES + 1] = {"", "LEVEL", "LEVEL", "PATTERN"};
+    static char text[4];
+    static const char *big, *small;
+    static uint16_t x;
+    static uint8_t n;
+
+    if (item >= RC5_S_PAIR) {
+        n = item == RC5_S_PAIR ? value : (uint8_t)(value + 1);
+        text[0] = (char)('0' + n / 10);
+        text[1] = (char)('0' + n % 10);
+        text[2] = item == RC5_S_PAIR ? '0' : 0;
+        text[3] = 0;
+        big = item == RC5_S_PAIR && n < 10 ? text + 1 : text;
+        small = item == RC5_S_PAIR ? "MS" : "CHANNEL";
+    } else if (item >= RC5_S_KNOB_2) {
+        big = levels[value];
+        small = kinds[value];
+    } else {
+        big = value ? r5_short(value) : "OFF";
+        small = r5_more(value);
+    }
+    x = (uint16_t)(column * 80 + 2);
+    R5_FILL(x, 58, 76, 46, R5_TILE);
+    n = r5_length(big);
+    R5_TEXT((uint16_t)(x + (76 - (n * 12 - 2)) / 2), 67, big, n, 2,
+            item < RC5_S_PAIR && !value ? R5_GRAY : R5_AMBER, R5_TILE);
+    n = r5_length(small);
+    if (n) R5_TEXT((uint16_t)(x + (76 - (n * 6 - 1)) / 2), 89, small, n, 1, R5_WHITE, R5_TILE);
+}
+
 static __attribute__((noinline)) void r5_setup(rc5_drawn_t *d, const rc5_view_t *v)
 {
-    static const char *const items[RC5_SETTINGS] = {"A PRESS", "A HOLD", "B PRESS", "B HOLD", "C PRESS", "C HOLD",
-        "D PRESS", "D HOLD", "A+B", "C+D", "KNOB 2", "KNOB 3", "KNOB 4", "PEDAL", "PAIR TIME", "MIDI CHANNEL"};
-    static const char *const levels[RC5_VALUES + 1] = {"OFF", "LOOP LEVEL", "RHYTHM LEVEL", "PATTERN"};
-    static char text[7];
-    static uint8_t item, value;
+    static const char *const titles[RC5_PAGES] = {"SETUP: PRESS ", "SETUP: HOLD  ", "SETUP: PAIRS ", "SETUP: KNOBS "};
+    static const char *const heads[RC5_PAGES][4] = {{"A", "B", "C", "D"}, {"HOLD A", "HOLD B", "HOLD C", "HOLD D"},
+        {"A+B", "C+D", "PAIR", "MIDI"}, {"PEDAL", "KNOB 2", "KNOB 3", "KNOB 4"}};
+    static const char *const pages[RC5_PAGES] = {"PRESS", "HOLD", "PAIRS", "KNOBS"};
+    static const char *const about[RC5_PAGES] = {"A B C D", "A B C D", "TIME, MIDI", "AND PEDAL"};
+    static uint8_t i, n, page, value;
 
-    item = v->s.item;
-    value = v->s.set[item];
-    r5_header(d, v, v->leaving ? "KEEP HOLDING " : "SETUP        ");
-    if (!d->valid || d->item != item) {
-        memcpy(text, "00/", 3);
-        r5_two(text, (uint8_t)(item + 1));
-        r5_two(text + 3, RC5_SETTINGS);
-        text[5] = 0;
-        r5_field(14, 32, text, 5, 1, R5_GRAY);
-        r5_field(14, 46, items[item], 12, 3, R5_WHITE);
-    }
-    if (!d->valid || d->item != item || d->setting != value) {
-        if (item >= RC5_S_PAIR) {
-            memcpy(text, item == RC5_S_PAIR ? "000 MS" : "00\0   ", 7);
-            if (item == RC5_S_PAIR) {
-                text[0] = value > 9 ? '1' : ' ';
-                text[1] = (char)('0' + value % 10);
-            } else {
-                r5_two(text, (uint8_t)(value + 1));
-            }
-        }
-        r5_field(14, 80, item >= RC5_S_PAIR ? text : item >= RC5_S_KNOB_2 ? levels[value] : r5_function(value),
-                 12, 3, R5_AMBER);
+    page = v->s.page;
+    if (d->setup_page != page) d->valid = 0;
+    r5_header(d, v, v->leaving ? "KEEP HOLDING " : titles[page]);
+    for (i = 0; i < 4; ++i) {
+        value = v->s.set[rc5_setting(page, i)];
+        if (d->valid && d->setting[i] == value) continue;
+        r5_setting(i, rc5_setting(page, i), value);
+        d->setting[i] = value;
     }
     if (!d->valid) {
-        r5_field(14, 116, "KNOB 1: LINE", 14, 1, R5_GRAY);
-        r5_field(104, 116, "KNOB 2: CHANGE", 14, 1, R5_GRAY);
-        r5_field(206, 116, "EDIT: SAVE", 14, 1, R5_WHITE);
-        r5_tile(RC5_A, "BACK", "LINE", R5_BLUE);
-        r5_tile(RC5_B, "NEXT", "LINE", R5_BLUE);
-        r5_tile(RC5_C, "-", "CHANGE", R5_AMBER);
-        r5_tile(RC5_D, "+", "CHANGE", R5_AMBER);
+        for (i = 0; i < 4; ++i) {
+            n = r5_length(heads[page][i]);
+            R5_TEXT((uint16_t)(i * 80 + 2 + (76 - (n * 12 - 2)) / 2), 36, heads[page][i], n, 2, R5_WHITE, R5_BLACK);
+            r5_tile(i, pages[i], about[i], i == page ? R5_AMBER : R5_BLUE);
+        }
+        R5_TEXT(8, 114, "TURN A KNOB TO CHANGE ITS COLUMN", 32, 1, R5_GRAY, R5_BLACK);
+        R5_TEXT(254, 114, "EDIT: SAVE", 10, 1, R5_WHITE, R5_BLACK);
     }
-    d->item = item;
-    d->setting = value;
+    d->setup_page = page;
     d->valid = 1;
 }
 
 /* A switch with its own functions */
 static __attribute__((noinline)) void r5_assigned(uint8_t i, uint8_t press, uint8_t hold)
 {
-    static const char *const more[RC5_FUNCTIONS] = {"", "PLAY/STOP", "LOOP", "LOOP", "REDO", "TEMPO", "START/STOP",
-        "", "", "", "", "ALL"};
     static char text[13];
 
     memcpy(text, "HOLD ", 5);
     memcpy(text + 5, r5_short(hold), (size_t)r5_length(r5_short(hold)) + 1);
-    r5_tile(i, r5_short(press), hold ? text : more[press], press || hold ? R5_BLUE : R5_TILE);
+    r5_tile(i, r5_short(press), hold ? text : r5_more(press), press || hold ? R5_BLUE : R5_TILE);
 }
 
 static __attribute__((noinline)) void r5_pair(uint16_t y, const char *switches, uint8_t function)
