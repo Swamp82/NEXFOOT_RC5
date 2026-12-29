@@ -108,7 +108,7 @@ footer{border-top:1px solid var(--line);margin-top:4rem;padding-top:1.5rem;font-
 <tr><td>CC#80 FUNC</td><td>TRK PLY/STP</td><td>A: REC/PLAY</td></tr>
 <tr><td>CC#81 FUNC</td><td>TRK CLEAR</td><td>Hold B, then A: CLEAR</td></tr>
 <tr><td>CC#82 FUNC</td><td>TRK UND/RED</td><td>D: UNDO/REDO</td></tr>
-<tr><td>CC#83 FUNC</td><td>RHYTHM P/S</td><td>Hold C: RHYTHM</td></tr>
+<tr><td>CC#83 FUNC</td><td>RHYTHM P/S, or RHYHTM P/S</td><td>Hold C: RHYTHM</td></tr>
 <tr><td>CC#84 FUNC</td><td>TAP TEMPO</td><td>C: TAP TEMPO</td></tr>
 <tr><td>CC#85 FUNC</td><td>TRK LEVEL1</td><td>Knob 2 and expression pedal</td></tr>
 <tr><td>CC#86 FUNC</td><td>RHYTHM LEV1</td><td>Knob 3</td></tr>
@@ -181,8 +181,12 @@ footer{border-top:1px solid var(--line);margin-top:4rem;padding-top:1.5rem;font-
 <tr><td>B</td><td>Hold</td><td>Hold A</td><td>Hold B</td><td>Hold C</td><td>Hold D</td></tr>
 <tr><td>C</td><td>Pairs</td><td>A+B</td><td>C+D</td><td>Pair time</td><td>MIDI channel</td></tr>
 <tr><td>D</td><td>Knobs</td><td>Pedal</td><td>Knob 2</td><td>Knob 3</td><td>Knob 4</td></tr>
+<tr><td>D again</td><td>CC 80</td><td>CC 80</td><td>CC 81</td><td>CC 82</td><td>CC 83</td></tr>
+<tr><td>D again</td><td>CC 84</td><td>CC 84</td><td>CC 85</td><td>CC 86</td><td>CC 87</td></tr>
 </tbody></table></div>
-<p class="dim" style="margin-top:1rem">Switches and pairs can be off, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, −1, +10, −10 or START ALL. Knobs can be off, loop level, rhythm level or pattern, and the expression pedal off, loop level or rhythm level.</p>
+<p class="dim" style="margin-top:1rem">Switches and pairs can be off, STOP, MEMORY +1, −1, +10, −10, START ALL or a switch function from the CC pages. Knobs and the pedal can be off or a level or option from the CC pages.</p>
+<p class="dim"><strong>More RC-5 functions:</strong> the RC-5 listens to eight controllers, CC 80 to 87. The CC pages choose what each one does, for example reverse, fill, drum kit or tempo up. Choose the same on the RC-5, in SETUP &gt; CONTROL, then give the function to a switch or knob. <strong>NO CC</strong> means no controller has that function. BOSS doesn't publish the values for options such as fill and kit, so those are untested.</p>
+<figure class="screen"><img src="screen-setup-cc.png" width="320" height="176" alt="Setup: CC 80 is record, CC 81 clear, CC 82 undo and CC 83 rhythm"></figure>
 <p class="dim"><strong>Tempo page:</strong> set a hold to TAP TEMPO, and holding that switch opens a page that shows the BPM. Tap the same switch in time. The switch beside it goes back, and so do 5 seconds without a tap. The BPM comes from your taps, so the RC-5's own number can differ a little.</p>
 <figure class="screen"><img src="screen-tempo.png" width="320" height="176" alt="Tempo page: 120 BPM, tap with switch C"></figure>
 <p class="dim"><strong>Pair time</strong> is how long the pedal waits for the second switch of a pair, so every single press acts that much later. Lower it for tighter timing, or raise it if A and B together sometimes start REC/PLAY instead. With A+B off, A and B act at once.</p>

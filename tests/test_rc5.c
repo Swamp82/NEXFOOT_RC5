@@ -70,8 +70,9 @@ int main(void)
     IS(rc5_midi(RC5_START, 5, midi, &size), 1);
     IS(size, 1);
     IS(midi[0][0], 0xFA);
-    for (i = 80; i < 88; ++i) { /* switches: press and release. Values: once */
-        IS(rc5_midi(RC5_SWITCH(i), 2, midi, &size), i < 85 ? 2 : 1);
+    for (i = 80; i < 88; ++i) { /* values: once. Switches: press and release */
+        IS(rc5_midi(RC5_CC(i, 127), 2, midi, &size), 1);
+        IS(rc5_midi(RC5_SWITCH(i), 2, midi, &size), 2);
         IS(size, 3);
         IS(midi[0][0], 0xB2);
         IS(midi[0][1], i);
@@ -290,24 +291,24 @@ int main(void)
     IS(rc5_turn(&s, 2, 1, 0), RC5_CC(85, 65));
     IS(rc5_turn(&s, 3, 5, 0), RC5_CC(86, 69));
     for (i = 0; i < 40; ++i) rc5_turn(&s, 3, 5, 0);
-    IS(s.value[RC5_V_RHYTHM], 127);
+    IS(s.value[RC5_F_RHY_LEVEL1], 127);
     IS(rc5_turn(&s, 3, 5, 0), 0);
     IS(rc5_turn(&s, 4, 5, 0), RC5_CC(87, 1)); /* patterns one at a time */
     for (i = 0; i < 100; ++i) rc5_turn(&s, 4, 5, 0);
-    IS(s.value[RC5_V_PATTERN], RC5_PATTERN_MAX);
+    IS(s.value[RC5_F_PATTERN], RC5_PATTERN_MAX);
     IS(rc5_turn(&s, 5, 1, 0), 0);
     IS(rc5_turn(&s, 0, 1, 0), 0);
     IS(rc5_pedal(&s, 90, 0), RC5_CC(85, 90));
     IS(rc5_pedal(&s, 90, 0), 0);
     IS(rc5_turn(&s, 2, 1, 0), RC5_CC(85, 91)); /* the knob goes on from the pedal */
-    IS(s.knob, RC5_V_LOOP + 1);
+    IS(s.knob, RC5_F_TRK_LEVEL1);
     rc5_tick(&s, RC5_KNOB_MS);
     IS(s.knob, 0);
     s.set[RC5_S_KNOB_2] = 0;
     IS(rc5_turn(&s, 2, 1, 0), 0);
-    s.set[RC5_S_KNOB_2] = RC5_V_PATTERN + 1;
+    s.set[RC5_S_KNOB_2] = RC5_F_PATTERN;
     IS(rc5_turn(&s, 2, -1, 0), RC5_CC(87, 73));
-    s.set[RC5_S_PEDAL] = RC5_V_RHYTHM + 1;
+    s.set[RC5_S_PEDAL] = RC5_F_RHY_LEVEL1;
     IS(rc5_pedal(&s, 3, 0), RC5_CC(86, 3));
     s.set[RC5_S_PEDAL] = 0;
     IS(rc5_pedal(&s, 50, 0), 0);
@@ -321,24 +322,41 @@ int main(void)
     IS(rc5_wait(&s, t + 2000), 0);
     IS(rc5_up(&s, RC5_D, t + 2000), 0);
     IS(s.page, RC5_PAGE_PRESS);
-    for (i = 0; i < RC5_SETTINGS; ++i) { /* every setting: one switch, one knob, and nothing else changes */
-        int k, page = i / 4, column = i % 4, item;
-        uint8_t before[RC5_SETTINGS];
-        IS(tap((uint8_t)page), 0);
+    for (i = 0; i < RC5_SETTINGS; ++i) { /* every setting has a page and a knob, and nothing else changes */
+        int k, page = i / 4, column = i % 4, item, by, count;
+        uint8_t before[RC5_SETTINGS], from;
+        rc5_init(&s);
+        rc5_open_setup(&s);
+        for (k = 0; k < 3 && s.page != page; ++k) IS(tap((uint8_t)(page > 3 ? 3 : page)), 0); /* D again: the CC pages */
         IS(s.page, page);
         item = rc5_setting((uint8_t)page, (uint8_t)column);
         IS(seen[item]++, 0);
         for (k = 0; k < RC5_SETTINGS; ++k) before[k] = s.set[k];
-        for (k = 0; k < 20; ++k) IS(rc5_turn(&s, (uint8_t)(column + 1), -5, 0), 0);
-        IS(s.set[item], rc5_lowest((uint8_t)item));
-        IS(rc5_valid(s.set), 1);
-        IS(rc5_turn(&s, (uint8_t)(column + 1), 5, 0), 0); /* one choice at a time */
-        IS(s.set[item], rc5_lowest((uint8_t)item) + 1);
-        for (k = 0; k < 20; ++k) IS(rc5_turn(&s, (uint8_t)(column + 1), 5, 0), 0);
-        IS(s.set[item], rc5_highest((uint8_t)item));
-        IS(rc5_valid(s.set), 1);
+        for (by = -1; by < 2; by += 2) { /* to the first choice, then through all of them */
+            for (count = 0; count < 100; ++count) {
+                from = s.set[item];
+                IS(rc5_turn(&s, (uint8_t)(column + 1), by, 0), 0);
+                IS(rc5_valid(s.set), 1);
+                if (s.set[item] == from) break;
+                if (item < RC5_S_PAIR) IS(rc5_ready(&s, s.set[item]), 1); /* only what can be sent */
+            }
+            if (by < 0) IS(s.set[item], item == RC5_S_PAIR ? 3 : 0);
+        }
+        IS(count, item >= RC5_S_CC ? 39 : item == RC5_S_CHANNEL ? 15 : item == RC5_S_PAIR ? 12 : item < RC5_S_KNOB_2 ? 11 : 3);
+        for (k = 0; k < 20; ++k) rc5_turn(&s, (uint8_t)(column + 1), -5, 0);
+        IS(s.set[item], item == RC5_S_PAIR ? 3 : 0);
         for (k = 0; k < RC5_SETTINGS; ++k) if (k != item) IS(s.set[k], before[k]);
     }
+    rc5_init(&s);
+    rc5_open_setup(&s);
+    for (i = RC5_PAGE_KNOBS; i < RC5_PAGES; ++i) IS((tap(RC5_D), s.page), i);
+    IS((tap(RC5_D), s.page), RC5_PAGE_KNOBS); /* round again */
+    IS((tap(RC5_D), tap(RC5_A), s.page), RC5_PAGE_PRESS);
+    IS((tap(RC5_D), s.page), RC5_PAGE_KNOBS);
+    tap(RC5_D);
+    IS(rc5_setting(s.page, 0), RC5_S_CC);
+    IS(rc5_turn(&s, 1, 3, 0), 0); /* a fast turn: 3 further, over the functions that need no CC */
+    IS(s.set[RC5_S_CC], RC5_F_TAP);
     IS(rc5_setting(RC5_PAGE_PRESS, 3), 2 * RC5_D + RC5_S_PRESS);
     IS(rc5_setting(RC5_PAGE_HOLD, 1), 2 * RC5_B + RC5_S_HOLD);
     IS(rc5_setting(RC5_PAGE_KNOBS, 1), RC5_S_KNOB_2);
@@ -351,8 +369,86 @@ int main(void)
     s.set[RC5_S_PAIR] = 2;
     IS(rc5_valid(s.set), 0);
     s.set[RC5_S_PAIR] = 6;
+    IS(rc5_valid(s.set), 1);
     s.set[0] = RC5_FUNCTIONS;
     IS(rc5_valid(s.set), 0);
+    s.set[0] = RC5_F_PATTERN; /* not for a switch */
+    IS(rc5_valid(s.set), 0);
+    s.set[0] = 0;
+    s.set[RC5_S_KNOB_3] = RC5_F_PLAY; /* not for a knob */
+    IS(rc5_valid(s.set), 0);
+    s.set[RC5_S_KNOB_3] = 0;
+    s.set[RC5_S_CC] = RC5_F_UP; /* needs no controller */
+    IS(rc5_valid(s.set), 0);
+
+    /* Every function of the RC-5's list, on every controller */
+    for (i = 0; i < RC5_FUNCTIONS; ++i) {
+        const rc5_kind_t *kind = rc5_kind((uint8_t)i);
+        int at, k, want, got;
+        if (kind->kind == RC5_OWN) continue;
+        for (at = 0; at < RC5_CCS; ++at) {
+            rc5_init(&s);
+            for (k = 0; k < RC5_CCS; ++k) s.set[RC5_S_CC + k] = RC5_F_OFF;
+            s.set[RC5_S_CC + at] = (uint8_t)i;
+            s.set[2 * RC5_D + RC5_S_PRESS] = s.set[RC5_S_KNOB_2] = RC5_F_OFF;
+            if (kind->kind != RC5_LEVEL) {
+                s.set[2 * RC5_D + RC5_S_PRESS] = (uint8_t)i;
+                IS(rc5_valid(s.set), 1);
+                for (k = 1; k < 9; ++k) { /* a choice starts at the default and goes round */
+                    got = tap(RC5_D);
+                    if (i == RC5_F_CLEAR) { IS(got, 0); got = tap(RC5_A); }
+                    want = kind->kind == RC5_BUTTON ? RC5_SWITCH(80 + at) : RC5_CC(80 + at, (kind->start + k) % (kind->top + 1));
+                    IS(got, want);
+                }
+            }
+            if (kind->kind == RC5_LEVEL || kind->kind == RC5_CHOICE) {
+                rc5_load(&s, 5);
+                s.set[RC5_S_KNOB_2] = s.set[RC5_S_PEDAL] = (uint8_t)i;
+                IS(rc5_valid(s.set), 1);
+                k = kind->start == 127 ? -1 : 1;
+                IS(rc5_turn(&s, 2, k, 0), RC5_CC(80 + at, kind->start + k));
+                rc5_pedal(&s, 0, 0);
+                IS(rc5_pedal(&s, 127, 0), RC5_CC(80 + at, rc5_top((uint8_t)i)));
+                IS(rc5_pedal(&s, 0, 0), RC5_CC(80 + at, 0));
+                IS(rc5_turn(&s, 2, -1, 0), 0);
+            }
+        }
+    }
+
+    /* A function that no controller has sends nothing, and neither asks nor opens a page. */
+    rc5_init(&s);
+    for (i = 0; i < RC5_CCS; ++i) s.set[RC5_S_CC + i] = RC5_F_OFF;
+    s.set[2 * RC5_C + RC5_S_HOLD] = RC5_F_TAP;
+    IS(rc5_valid(s.set), 1);
+    for (i = 0; i < RC5_SWITCHES; ++i) IS(tap((uint8_t)i), i == RC5_B ? RC5_STOP : 0);
+    IS(hold(RC5_B), 0);
+    IS(s.clearing, 0);
+    IS(hold(RC5_C), 0);
+    IS(s.tempo, 0);
+    IS(rc5_turn(&s, 2, 1, t), 0);
+    IS(s.knob, RC5_F_TRK_LEVEL1); /* the screen says why */
+    rc5_tick(&s, t + RC5_KNOB_MS);
+    IS(rc5_pedal(&s, 50, t), 0);
+    IS(s.knob, 0);
+    IS(pair(RC5_A, RC5_B, 0), RC5_PC(1));
+
+    /* The setup of 0.1.3 carries over. */
+    {
+        uint8_t old[RC5_OLD_SETTINGS] = {5, 6, 2, 3, 5, 5, 11, 10, 7, 8, 3, 0, 1, 2, 9, 4};
+        rc5_init(&s);
+        IS(rc5_upgrade(s.set, old), 1);
+        for (i = 0; i < RC5_S_KNOB_2; ++i) IS(s.set[i], old[i]);
+        IS(s.set[RC5_S_KNOB_2], RC5_F_PATTERN);
+        IS(s.set[RC5_S_KNOB_3], RC5_F_OFF);
+        IS(s.set[RC5_S_KNOB_4], RC5_F_TRK_LEVEL1);
+        IS(s.set[RC5_S_PEDAL], RC5_F_RHY_LEVEL1);
+        IS(s.set[RC5_S_PAIR], 9);
+        IS(s.set[RC5_S_CHANNEL], 4);
+        IS(s.set[RC5_S_CC], RC5_F_PLAY);
+        IS(s.set[RC5_S_CC + 7], RC5_F_PATTERN);
+        old[RC5_S_KNOB_3] = 4;
+        IS(rc5_upgrade(s.set, old), 0);
+    }
 
     puts(failed ? "FAILED" : "RC-5 logic: all passed");
     return failed;

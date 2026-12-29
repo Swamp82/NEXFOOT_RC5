@@ -139,70 +139,119 @@ static __attribute__((noinline)) void r5_field(uint16_t x, uint16_t y, const cha
     R5_TEXT(x, y, field, width, scale, ink, R5_BLACK);
 }
 
-static const char *r5_function(uint8_t function)
+/* The names of a function: large, at most 6 characters; the small line under it, at most 12; on the
+ * main screen, at most 11; and as the RC-5 writes it, at most 12. */
+enum { R5_SHORT, R5_MORE, R5_NAME, R5_RC5 };
+static const char *r5_name(uint8_t function, uint8_t which)
 {
-    static const char *const names[RC5_FUNCTIONS] = {"OFF", "REC/PLAY", "STOP", "CLEAR", "UNDO/REDO", "TAP TEMPO",
-        "RHYTHM", "MEMORY +1", "MEMORY -1", "MEMORY +10", "MEMORY -10", "START ALL"};
-    return names[function];
+    static const char *const names[RC5_FUNCTIONS][4] = {
+        [RC5_F_OFF] = {"", "", "OFF", ""},
+        [RC5_F_PLAY] = {"REC", "PLAY/STOP", "REC/PLAY", "TRK PLY/STP"},
+        [RC5_F_STOP] = {"STOP", "LOOP", "STOP", ""},
+        [RC5_F_CLEAR] = {"CLEAR", "LOOP", "CLEAR", "TRK CLEAR"},
+        [RC5_F_UNDO] = {"UNDO", "REDO", "UNDO/REDO", "TRK UND/RED"},
+        [RC5_F_TAP] = {"TAP", "TEMPO", "TAP TEMPO", "TAP TEMPO"},
+        [RC5_F_RHYTHM] = {"RHYTHM", "START/STOP", "RHYTHM", "RHYTHM P/S"},
+        [RC5_F_UP] = {"MEM+1", "", "MEMORY +1", ""},
+        [RC5_F_DOWN] = {"MEM-1", "", "MEMORY -1", ""},
+        [RC5_F_UP_10] = {"MEM+10", "", "MEMORY +10", ""},
+        [RC5_F_DOWN_10] = {"MEM-10", "", "MEMORY -10", ""},
+        [RC5_F_START] = {"START", "ALL", "START ALL", ""},
+        [RC5_F_TRK_LEVEL1] = {"LOOP", "LEVEL", "LOOP LEVEL", "TRK LEVEL1"},
+        [RC5_F_TRK_LEVEL2] = {"LOOP 2", "LEVEL", "LOOP LEV 2", "TRK LEVEL2"},
+        [RC5_F_RHY_LEVEL1] = {"RHYTHM", "LEVEL", "RHYTHM LEV", "RHYTHM LEV1"},
+        [RC5_F_RHY_LEVEL2] = {"RHY 2", "LEVEL", "RHYTHM LEV2", "RHYTHM LEV2"},
+        [RC5_F_MEM_LEVEL1] = {"MEMORY", "LEVEL", "MEMORY LEV", "MEMORY LEV1"},
+        [RC5_F_MEM_LEVEL2] = {"MEM 2", "LEVEL", "MEMORY LEV2", "MEMORY LEV2"},
+        [RC5_F_PATTERN] = {"BEAT", "PATTERN", "PATTERN", "PATTERN"},
+        [RC5_F_KIT] = {"KIT", "DRUMS", "DRUM KIT", "KIT"},
+        [RC5_F_REVERB] = {"REVERB", "RHYTHM", "REVERB", "REVERB"},
+        [RC5_F_TONE_LOW] = {"LOW", "TONE", "TONE LOW", "TONE LOW"},
+        [RC5_F_TONE_HIGH] = {"HIGH", "TONE", "TONE HIGH", "TONE HIGH"},
+        [RC5_F_FADE_TIME] = {"FADE", "TIME", "FADE TIME", "FADE TIME"},
+        [RC5_F_REVERSE] = {"REVERS", "LOOP", "REVERSE", "TRK REVERSE"},
+        [RC5_F_1SHOT] = {"1SHOT", "LOOP", "1SHOT", "TRK 1SHOT"},
+        [RC5_F_RHY_PLAY] = {"R.PLAY", "RHYTHM", "RHYTHM PLAY", "RHYTHM PLAY"},
+        [RC5_F_RHY_STOP] = {"R.STOP", "RHYTHM", "RHYTHM STOP", "RHYTHM STOP"},
+        [RC5_F_TEMPO_UP] = {"TEMPO+", "FASTER", "TEMPO UP", "TEMPO UP"},
+        [RC5_F_TEMPO_DOWN] = {"TEMPO-", "SLOWER", "TEMPO DOWN", "TEMPO DOWN"},
+        [RC5_F_FILL] = {"FILL", "ON/OFF", "FILL", "RHY FILL"},
+        [RC5_F_VARIATION] = {"VARI", "A/B", "VARIATION", "VARIATION"},
+        [RC5_F_PART1] = {"PART 1", "ON/OFF", "PART 1", "RHY PART1"},
+        [RC5_F_PART2] = {"PART 2", "ON/OFF", "PART 2", "RHY PART2"},
+        [RC5_F_PART3] = {"PART 3", "ON/OFF", "PART 3", "RHY PART3"},
+        [RC5_F_PART4] = {"PART 4", "ON/OFF", "PART 4", "RHY PART4"},
+        [RC5_F_VAR_CHANGE] = {"VAR.CH", "WHEN", "VAR.CHANGE", "VAR.CHANGE"},
+        [RC5_F_REC_ACTION] = {"REC.AC", "THEN", "REC ACTION", "REC ACTION"},
+        [RC5_F_DUB_MODE] = {"DUB", "MODE", "DUB MODE", "DUB MODE"},
+        [RC5_F_AUTO_REC] = {"AUTO", "REC", "AUTO REC", "AUTO REC"},
+        [RC5_F_TRK_START] = {"T.STRT", "LOOP: HOW", "TRK START", "TRK START"},
+        [RC5_F_TRK_STOP] = {"T.STOP", "LOOP: HOW", "TRK STOP", "TRK STOP"},
+        [RC5_F_RHY_START] = {"R.STRT", "RHYTHM: WHEN", "RHY START", "RHY START"},
+        [RC5_F_RHY_END] = {"R.END", "RHYTHM: WHEN", "RHY STOP", "RHY STOP"},
+        [RC5_F_REC_COUNT] = {"REC.CT", "COUNT-IN", "REC COUNT", "REC COUNT"},
+        [RC5_F_PLAY_COUNT] = {"PLY.CT", "COUNT-IN", "PLAY COUNT", "PLAY COUNT"}};
+    return names[function][which];
 }
 
-/* at most 6 characters */
-static const char *r5_short(uint8_t function)
+/* The options of a choice, in the order of the RC-5's manual, at most 11 characters */
+static const char *r5_option(uint8_t function, uint8_t value)
 {
-    static const char *const names[RC5_FUNCTIONS] = {"", "REC", "STOP", "CLEAR", "UNDO", "TAP",
-        "RHYTHM", "MEM+1", "MEM-1", "MEM+10", "MEM-10", "START"};
-    return names[function];
-}
-
-/* The small line under a function */
-static const char *r5_more(uint8_t function)
-{
-    static const char *const more[RC5_FUNCTIONS] = {"", "PLAY/STOP", "LOOP", "LOOP", "REDO", "TEMPO", "START/STOP",
-        "", "", "", "", "ALL"};
-    return more[function];
+    static const char *const standard[2] = {"OFF", "ON"};
+    static const char *const kits[7] = {"STUDIO", "ROCK", "JAZZ", "BRUSH", "CAJON", "R&B", "808+909"};
+    static const char *const others[RC5_FUNCTIONS - RC5_F_VARIATION][3] = {
+#define R5_AT(f) [RC5_F_##f - RC5_F_VARIATION]
+        R5_AT(VARIATION) = {"A", "B"}, R5_AT(VAR_CHANGE) = {"MEASURE", "LOOP END"},
+        R5_AT(REC_ACTION) = {"TO OVERDUB", "TO PLAY"}, R5_AT(DUB_MODE) = {"OVERDUB", "REPLACE"},
+        R5_AT(TRK_START) = {"IMMEDIATE", "FADE IN"}, R5_AT(TRK_STOP) = {"IMMEDIATE", "FADE OUT", "LOOP END"},
+        R5_AT(RHY_START) = {"LOOP START", "REC END", "BEFORE LOOP"}, R5_AT(RHY_END) = {"OFF", "LOOP STOP", "REC END"},
+        R5_AT(REC_COUNT) = {"OFF", "1 MEASURE"}, R5_AT(PLAY_COUNT) = {"OFF", "1 MEASURE"}};
+#undef R5_AT
+    if (value > rc5_kind(function)->top) return "SENT";
+    if (function == RC5_F_KIT) return kits[value];
+    if (function >= RC5_F_VARIATION && others[function - RC5_F_VARIATION][0]) return others[function - RC5_F_VARIATION][value];
+    return standard[value];
 }
 
 /* One setting: its value, large, and what it means, small. The column is the knob's. */
-static __attribute__((noinline)) void r5_setting(uint8_t column, uint8_t item, uint8_t value)
+static __attribute__((noinline)) void r5_setting(uint8_t column, uint8_t item, uint8_t value, uint8_t ready)
 {
-    static const char *const levels[RC5_VALUES + 1] = {"OFF", "LOOP", "RHYTHM", "BEAT"};
-    static const char *const kinds[RC5_VALUES + 1] = {"", "LEVEL", "LEVEL", "PATTERN"};
     static char text[4];
     static const char *big, *small;
     static uint16_t x;
-    static uint8_t n;
+    static uint8_t n, dim;
 
-    if (item >= RC5_S_PAIR) {
+    dim = 0;
+    if (item == RC5_S_PAIR || item == RC5_S_CHANNEL) {
         n = item == RC5_S_PAIR ? value : (uint8_t)(value + 1);
-        text[0] = (char)('0' + n / 10);
-        text[1] = (char)('0' + n % 10);
+        r5_two(text, n);
         text[2] = item == RC5_S_PAIR ? '0' : 0;
         text[3] = 0;
         big = item == RC5_S_PAIR && n < 10 ? text + 1 : text;
         small = item == RC5_S_PAIR ? "MS" : "CHANNEL";
-    } else if (item >= RC5_S_KNOB_2) {
-        big = levels[value];
-        small = kinds[value];
     } else {
-        big = value ? r5_short(value) : "OFF";
-        small = value == RC5_F_TAP && item < RC5_S_AB && (item & 1) ? "SHOWS BPM" : r5_more(value);
+        dim = !value || !ready;
+        big = value ? r5_name(value, R5_SHORT) : "OFF";
+        small = !ready ? "NO CC" : item >= RC5_S_CC ? r5_name(value, R5_RC5) :
+                value == RC5_F_TAP && item < RC5_S_AB && (item & 1) ? "SHOWS BPM" : r5_name(value, R5_MORE);
     }
     x = (uint16_t)(column * 80 + 2);
     R5_FILL(x, 58, 76, 46, R5_TILE);
     n = r5_length(big);
-    R5_TEXT((uint16_t)(x + (76 - (n * 12 - 2)) / 2), 67, big, n, 2,
-            item < RC5_S_PAIR && !value ? R5_GRAY : R5_AMBER, R5_TILE);
+    R5_TEXT((uint16_t)(x + (76 - (n * 12 - 2)) / 2), 67, big, n, 2, dim ? R5_GRAY : R5_AMBER, R5_TILE);
     n = r5_length(small);
     if (n) R5_TEXT((uint16_t)(x + (76 - (n * 6 - 1)) / 2), 89, small, n, 1, R5_WHITE, R5_TILE);
 }
 
 static __attribute__((noinline)) void r5_setup(rc5_drawn_t *d, const rc5_view_t *v)
 {
-    static const char *const titles[RC5_PAGES] = {"SETUP: PRESS ", "SETUP: HOLD  ", "SETUP: PAIRS ", "SETUP: KNOBS "};
+    static const char *const titles[RC5_PAGES] = {"SETUP: PRESS ", "SETUP: HOLD  ", "SETUP: PAIRS ", "SETUP: KNOBS ",
+        "SETUP: CC 80 ", "SETUP: CC 84 "};
     static const char *const heads[RC5_PAGES][4] = {{"A", "B", "C", "D"}, {"HOLD A", "HOLD B", "HOLD C", "HOLD D"},
-        {"A+B", "C+D", "PAIR", "MIDI"}, {"PEDAL", "KNOB 2", "KNOB 3", "KNOB 4"}};
-    static const char *const pages[RC5_PAGES] = {"PRESS", "HOLD", "PAIRS", "KNOBS"};
-    static const char *const about[RC5_PAGES] = {"A B C D", "A B C D", "TIME, MIDI", "AND PEDAL"};
+        {"A+B", "C+D", "PAIR", "MIDI"}, {"PEDAL", "KNOB 2", "KNOB 3", "KNOB 4"},
+        {"CC 80", "CC 81", "CC 82", "CC 83"}, {"CC 84", "CC 85", "CC 86", "CC 87"}};
+    static const char *const pages[RC5_PAGES] = {"PRESS", "HOLD", "PAIRS", "KNOBS", "CC 80", "CC 84"};
+    static const char *const about[RC5_PAGES] = {"A B C D", "A B C D", "TIME, MIDI", "AGAIN: CC 80", "AGAIN: CC 84", "AGAIN: KNOBS"};
     static uint8_t i, n, page, value;
 
     page = v->s.page;
@@ -211,16 +260,19 @@ static __attribute__((noinline)) void r5_setup(rc5_drawn_t *d, const rc5_view_t 
     for (i = 0; i < 4; ++i) {
         value = v->s.set[rc5_setting(page, i)];
         if (d->valid && d->setting[i] == value) continue;
-        r5_setting(i, rc5_setting(page, i), value);
+        r5_setting(i, rc5_setting(page, i), value, rc5_setting(page, i) == RC5_S_PAIR || rc5_setting(page, i) == RC5_S_CHANNEL ||
+                   rc5_ready(&v->s, value));
         d->setting[i] = value;
     }
     if (!d->valid) {
         for (i = 0; i < 4; ++i) {
             n = r5_length(heads[page][i]);
             R5_TEXT((uint16_t)(i * 80 + 2 + (76 - (n * 12 - 2)) / 2), 36, heads[page][i], n, 2, R5_WHITE, R5_BLACK);
-            r5_tile(i, pages[i], about[i], i == page ? R5_AMBER : R5_BLUE);
+            n = i == RC5_D && page > RC5_PAGE_KNOBS ? page : i; /* the page this switch is on */
+            r5_tile(i, pages[n], page < RC5_PAGE_KNOBS && i == RC5_D ? "PEDAL AND CC" : about[n], n == page ? R5_AMBER : R5_BLUE);
         }
-        R5_TEXT(8, 114, "TURN A KNOB TO CHANGE ITS COLUMN", 32, 1, R5_GRAY, R5_BLACK);
+        R5_TEXT(8, 114, page > RC5_PAGE_KNOBS ? "CHOOSE THE SAME ON THE RC-5     " : "TURN A KNOB TO CHANGE ITS COLUMN", 32, 1,
+                R5_GRAY, R5_BLACK);
         R5_TEXT(254, 114, "EDIT: SAVE", 10, 1, R5_WHITE, R5_BLACK);
     }
     d->setup_page = page;
@@ -228,13 +280,19 @@ static __attribute__((noinline)) void r5_setup(rc5_drawn_t *d, const rc5_view_t 
 }
 
 /* A switch with its own functions */
-static __attribute__((noinline)) void r5_assigned(uint8_t i, uint8_t press, uint8_t hold)
+static __attribute__((noinline)) void r5_assigned(uint8_t i, const rc5_view_t *v)
 {
     static char text[13];
+    static uint8_t press, hold;
+    static const char *name;
 
+    press = v->s.set[2 * i + RC5_S_PRESS];
+    hold = v->s.set[2 * i + RC5_S_HOLD];
+    name = rc5_ready(&v->s, hold) ? r5_name(hold, R5_SHORT) : "NO CC";
     memcpy(text, "HOLD ", 5);
-    memcpy(text + 5, r5_short(hold), (size_t)r5_length(r5_short(hold)) + 1);
-    r5_tile(i, r5_short(press), hold ? text : r5_more(press), press || hold ? R5_BLUE : R5_TILE);
+    memcpy(text + 5, name, (size_t)r5_length(name) + 1);
+    r5_tile(i, r5_name(press, R5_SHORT), !rc5_ready(&v->s, press) ? "NO CC" : hold ? text : r5_name(press, R5_MORE),
+            press || hold ? R5_BLUE : R5_TILE);
 }
 
 /* Three digits: the tempo as tapped, or dashes. */
@@ -262,7 +320,7 @@ static __attribute__((noinline)) void r5_tempo(rc5_drawn_t *d, const rc5_view_t 
         for (i = 0; i < RC5_SWITCHES; ++i) {
             if (i == own) r5_tile(i, "TAP", "TEMPO", R5_AMBER);
             else if (i == (own ^ 1)) r5_tile(i, "BACK", "", R5_BLUE);
-            else r5_assigned(i, v->s.set[2 * i + RC5_S_PRESS], v->s.set[2 * i + RC5_S_HOLD]);
+            else r5_assigned(i, v);
         }
     }
     d->bpm = bpm;
@@ -276,17 +334,16 @@ static __attribute__((noinline)) void r5_pair(uint16_t y, const char *switches, 
 
     if (function) {
         memcpy(text, switches, 4);
-        memcpy(text + 4, r5_short(function), (size_t)r5_length(r5_short(function)) + 1);
+        memcpy(text + 4, r5_name(function, R5_SHORT), (size_t)r5_length(r5_name(function, R5_SHORT)) + 1);
     }
     r5_field(R5_SIDE_X, y, function ? text : "", R5_SMALL, 2, R5_GRAY);
 }
 
 static void rc5_paint(rc5_drawn_t *d, const rc5_view_t *v)
 {
-    static const char *const knobs[RC5_VALUES] = {"LOOP LEVEL", "RHYTHM LEV", "PATTERN"};
     static char amount[4];
     static const char *status[2];
-    static uint8_t page, value, i, all;
+    static uint8_t page, value, i, all, sent, none;
     static uint16_t ink;
 
     if (d->setup != v->s.setup || d->tempo != v->s.tempo) d->valid = 0;
@@ -321,18 +378,21 @@ static void rc5_paint(rc5_drawn_t *d, const rc5_view_t *v)
             r5_pair(70, "C+D ", v->s.set[RC5_S_CD]);
         }
     }
-    value = v->s.knob && !page ? v->s.value[v->s.knob - 1] : RC5_NONE;
+    value = v->s.knob && !page ? v->s.value[v->s.knob] : RC5_NONE;
+    none = v->s.knob && !page && !rc5_ready(&v->s, v->s.knob); /* a knob without a controller */
+    sent = v->s.sent;
     if (value != RC5_NONE) {
         amount[0] = value > 99 ? '1' : ' ';
         r5_two(amount + 1, value % 100);
         if (value < 10) amount[1] = ' ';
         amount[3] = 0;
     }
-    status[0] = v->leaving ? "KEEP" : page ? "PRESS A" : value != RC5_NONE ? knobs[v->s.knob - 1] :
-                v->s.failed ? "SETUP" : v->s.sent == RC5_F_OFF ? "READY" : v->s.sent == RC5_F_UP ? "SENT" :
-                r5_function(v->s.sent);
-    status[1] = v->leaving ? "HOLDING" : page == 2 ? "TO CLEAR" : page ? "TO LOAD" : value != RC5_NONE ? amount :
-                v->s.failed ? "NOT SAVED" : v->s.sent == RC5_F_OFF || v->s.sent == RC5_F_UP ? "" : "SENT";
+    status[0] = v->leaving ? "KEEP" : page ? "PRESS A" : none || value != RC5_NONE ? r5_name(v->s.knob, R5_NAME) :
+                v->s.failed ? "SETUP" : sent == RC5_F_OFF ? "READY" : sent == RC5_F_UP ? "SENT" : r5_name(sent, R5_NAME);
+    status[1] = v->leaving ? "HOLDING" : page == 2 ? "TO CLEAR" : page ? "TO LOAD" : none ? "NO CC" :
+                value != RC5_NONE ? amount : v->s.failed ? "NOT SAVED" : sent == RC5_F_OFF || sent == RC5_F_UP ? "" :
+                !rc5_ready(&v->s, sent) ? "NO CC" :
+                rc5_kind(sent)->kind == RC5_CHOICE && v->s.value[sent] != RC5_NONE ? r5_option(sent, v->s.value[sent]) : "SENT";
     for (i = 0; i < 2; ++i) {
         if (all || status[i] != d->status[i] || ink != d->ink || (status[i] == amount && value != d->value)) {
             r5_field(R5_SIDE_X, (uint16_t)(94 + i * 19), status[i], R5_SMALL, 2, ink);
@@ -345,7 +405,7 @@ static void rc5_paint(rc5_drawn_t *d, const rc5_view_t *v)
             if (page && i == RC5_A) r5_tile(i, page == 2 ? "CLEAR" : "LOAD", "", ink);
             else if (page && i == RC5_B) r5_tile(i, "BACK", "", R5_BLUE);
             else if (page == 2) r5_tile(i, "", "", R5_TILE);
-            else r5_assigned(i, v->s.set[2 * i + RC5_S_PRESS], v->s.set[2 * i + RC5_S_HOLD]);
+            else r5_assigned(i, v);
         }
     }
     d->page = page;

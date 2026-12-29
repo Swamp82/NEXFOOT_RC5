@@ -78,6 +78,29 @@ int main(void)
     for (i = 0; i < 9; ++i) rc5_turn(&v.s, 3, 1, t);
     rc5_turn(&v.s, 4, 1, t); show("setup-pairs-changed.ppm");
     TAP(RC5_D); show("setup-knobs.ppm");
+    TAP(RC5_D); show("screen-setup-cc.ppm");
+    TAP(RC5_D); show("setup-cc84.ppm");
+    v.s.set[RC5_S_CC + 7] = RC5_F_FILL; v.s.set[RC5_S_CC + 6] = RC5_F_REVERSE; show("setup-cc84-changed.ppm");
+    TAP(RC5_D); show("setup-knobs-no-cc.ppm");
+    v.s.set[2 * RC5_D] = RC5_F_FILL; v.s.set[2 * RC5_A] = RC5_F_REVERSE; v.s.set[2 * RC5_C] = RC5_F_KIT; TAP(RC5_A); show("setup-new.ppm");
+    v.s.setup = 0; TAP(RC5_D); show("fill.ppm"); TAP(RC5_C); show("no-cc.ppm");
+    rc5_turn(&v.s, 4, 1, t); show("knob-no-cc.ppm"); rc5_tick(&v.s, t + 3000);
+    for (i = 0; i < 30; ++i) { /* every name fits */
+        static const u8 page_of[2] = {RC5_PAGE_CC_80, RC5_PAGE_PRESS}; int n, f = 0, q;
+        static char name[32];
+        rc5_open_setup(&v.s);
+        for (n = 0; n < 4; ++n) { for (q = 0, f = 1; f < RC5_FUNCTIONS; ++f) if (rc5_fits(RC5_S_CC, (u8)f) && q++ == i * 4 + n) break;
+            v.s.set[RC5_S_CC + n] = f < RC5_FUNCTIONS ? (u8)f : 0; v.s.set[2 * n] = f < RC5_FUNCTIONS && rc5_fits(0, (u8)f) ? (u8)f : 0; }
+        if (!v.s.set[RC5_S_CC]) break;
+        for (n = 0; n < 2; ++n) { v.s.page = page_of[n]; sprintf(name, "all-%02d-%d.ppm", i, n); show(name); }
+        v.s.setup = 0;
+        for (n = 0; n < 4; ++n) { v.s.phase[n] = RC5_IDLE; if (v.s.set[2 * n] > RC5_F_CLEAR && v.s.set[2 * n] != RC5_F_TAP) for (q = 0; q < 8; ++q) {
+            v.s.sent = v.s.set[2 * n]; v.s.value[v.s.sent] = (u8)q; sprintf(name, "opt-%02d-%d.ppm", v.s.sent, q);
+            show(q <= rc5_kind(v.s.sent)->top && rc5_kind(v.s.sent)->kind == RC5_CHOICE ? name : ""); } }
+        for (n = 0; n < 4; ++n) if (rc5_kind(v.s.set[RC5_S_CC + n])->kind == RC5_LEVEL) { v.s.knob = v.s.set[RC5_S_CC + n]; v.s.value[v.s.knob] = 5; show(""); v.s.knob = 0; }
+    }
+    { rc5_t kept; kept = v.s; rc5_init(&v.s); v.s.loaded = v.s.shown = kept.loaded; v.s.set[RC5_S_CHANNEL] = 1; }
+    rc5_open_setup(&v.s); TAP(RC5_D); show("");
     v.leaving = 1; show("setup-leaving.ppm"); v.leaving = 0;
     v.s.setup = 0;
     v.s.set[2 * RC5_C + RC5_S_HOLD] = RC5_F_TAP;

@@ -2,12 +2,10 @@
  *
  * Program Change numbers 1-99 choose memories 1-99; as every MIDI program number, they are sent
  * as 0-98. STOP and START ALL are the MIDI Stop and Start messages. Everything else goes through
- * the RC-5's CC#80 to CC#87, which do nothing until they are assigned once in its SETUP > CONTROL
- * menu. The assignments expected here:
- *   80 TRK PLY/STP   81 TRK CLEAR    82 TRK UND/RED   83 RHYTHM P/S
- *   84 TAP TEMPO     85 TRK LEVEL1   86 RHYTHM LEV1   87 PATTERN
- * The RC-5 has no overdub function for a CC. Its TRK STOP is not used: that chooses how a loop
- * stops. The pedal shows what it last sent, not what the RC-5 confirms. */
+ * the RC-5's CC#80 to CC#87. What each of them does is chosen twice: in this pedal's setup menu
+ * and, the same, in the RC-5's SETUP > CONTROL menu, where they are all OFF at first.
+ * The RC-5 has no overdub function for a CC. Its TRK STOP is a setting: how a loop stops.
+ * The pedal shows what it last sent, not what the RC-5 confirms. */
 #ifndef MD400_RC5_H
 #define MD400_RC5_H
 #include <stdint.h>
@@ -22,38 +20,76 @@
 #define RC5_KNOB_MS     1500  /* how long a knob's value stays on the screen */
 #define RC5_PATTERN_MAX 74    /* the last one, Blank, in Roland's table for the RC-5 */
 
-/* Controllers. The first five are switches: a press and a release. */
-#define RC5_CC_PLAY     80
-#define RC5_CC_CLEAR    81
-#define RC5_CC_UNDO     82
-#define RC5_CC_RHYTHM   83
-#define RC5_CC_TAP      84
-#define RC5_CC_LEVELS   85    /* loop level, rhythm level, pattern: 85, 86, 87 */
+#define RC5_CC_FIRST    80
+#define RC5_CCS         8
 
 /* What to send: 0 for nothing. */
 #define RC5_PC(memory)  ((uint16_t)(0x0100 | (memory)))
 #define RC5_REALTIME(b) ((uint16_t)(0x0200 | (b)))
 #define RC5_CC(c, v)    ((uint16_t)(0x8000 | (c) << 8 | (v)))
-#define RC5_SWITCH(c)   RC5_CC(c, 127)
+#define RC5_SWITCH(c)   ((uint16_t)(RC5_CC(c, 127) | 0x80)) /* a press and a release */
 #define RC5_START       RC5_REALTIME(0xFA)
 #define RC5_STOP        RC5_REALTIME(0xFC)
 
 enum { RC5_A, RC5_B, RC5_C, RC5_D, RC5_SWITCHES }; /* footswitches */
 
-/* What a switch can do. The numbers are stored on the pedal: only add at the end. */
+/* What a switch, knob or pedal can do. The numbers are stored on the pedal: only add at the end. */
 enum { RC5_F_OFF, RC5_F_PLAY, RC5_F_STOP, RC5_F_CLEAR, RC5_F_UNDO, RC5_F_TAP, RC5_F_RHYTHM,
-       RC5_F_UP, RC5_F_DOWN, RC5_F_UP_10, RC5_F_DOWN_10, RC5_F_START, RC5_FUNCTIONS };
-/* places in value[]; a knob's or pedal's setting is this + 1, or 0 for off */
-enum { RC5_V_LOOP, RC5_V_RHYTHM, RC5_V_PATTERN, RC5_VALUES };
+       RC5_F_UP, RC5_F_DOWN, RC5_F_UP_10, RC5_F_DOWN_10, RC5_F_START,
+       /* from here on, the RC-5's list */
+       RC5_F_TRK_LEVEL1, RC5_F_TRK_LEVEL2, RC5_F_RHY_LEVEL1, RC5_F_RHY_LEVEL2, RC5_F_MEM_LEVEL1, RC5_F_MEM_LEVEL2,
+       RC5_F_PATTERN, RC5_F_KIT, RC5_F_REVERB, RC5_F_TONE_LOW, RC5_F_TONE_HIGH, RC5_F_FADE_TIME,
+       RC5_F_REVERSE, RC5_F_1SHOT, RC5_F_RHY_PLAY, RC5_F_RHY_STOP, RC5_F_TEMPO_UP, RC5_F_TEMPO_DOWN,
+       RC5_F_FILL, RC5_F_VARIATION, RC5_F_PART1, RC5_F_PART2, RC5_F_PART3, RC5_F_PART4, RC5_F_VAR_CHANGE,
+       RC5_F_REC_ACTION, RC5_F_DUB_MODE, RC5_F_AUTO_REC, RC5_F_TRK_START, RC5_F_TRK_STOP,
+       RC5_F_RHY_START, RC5_F_RHY_END, RC5_F_REC_COUNT, RC5_F_PLAY_COUNT, RC5_FUNCTIONS };
+
+/* How they are sent */
+enum { RC5_OWN,    /* without a CC */
+       RC5_BUTTON, /* 127 and then 0 */
+       RC5_CHOICE, /* a switch steps through the options, a knob sends any value */
+       RC5_LEVEL   /* only for knobs and the pedal */ };
+
+typedef struct {
+    uint8_t kind;
+    uint8_t top;   /* the last value; for a choice, the last option */
+    uint8_t start; /* the RC-5's default: where a knob or a choice starts after a memory change */
+} rc5_kind_t;
+
+/* Roland publishes the values of PATTERN only: they count from 0. The choices are sent in the same
+ * way, which has not been confirmed on an RC-5. */
+static inline const rc5_kind_t *rc5_kind(uint8_t function)
+{
+    static const rc5_kind_t kinds[RC5_FUNCTIONS] = {
+        [RC5_F_PLAY] = {RC5_BUTTON, 0, 0}, [RC5_F_CLEAR] = {RC5_BUTTON, 0, 0}, [RC5_F_UNDO] = {RC5_BUTTON, 0, 0},
+        [RC5_F_TAP] = {RC5_BUTTON, 0, 0}, [RC5_F_RHYTHM] = {RC5_BUTTON, 0, 0}, [RC5_F_REVERSE] = {RC5_BUTTON, 0, 0},
+        [RC5_F_RHY_PLAY] = {RC5_BUTTON, 0, 0}, [RC5_F_RHY_STOP] = {RC5_BUTTON, 0, 0},
+        [RC5_F_TEMPO_UP] = {RC5_BUTTON, 0, 0}, [RC5_F_TEMPO_DOWN] = {RC5_BUTTON, 0, 0},
+        [RC5_F_TRK_LEVEL1] = {RC5_LEVEL, 127, 64}, [RC5_F_TRK_LEVEL2] = {RC5_LEVEL, 127, 127},
+        [RC5_F_RHY_LEVEL1] = {RC5_LEVEL, 127, 64}, [RC5_F_RHY_LEVEL2] = {RC5_LEVEL, 127, 127},
+        [RC5_F_MEM_LEVEL1] = {RC5_LEVEL, 127, 64}, [RC5_F_MEM_LEVEL2] = {RC5_LEVEL, 127, 127},
+        [RC5_F_PATTERN] = {RC5_LEVEL, RC5_PATTERN_MAX, 0}, [RC5_F_REVERB] = {RC5_LEVEL, 127, 30},
+        [RC5_F_TONE_LOW] = {RC5_LEVEL, 127, 10}, [RC5_F_TONE_HIGH] = {RC5_LEVEL, 127, 10},
+        [RC5_F_FADE_TIME] = {RC5_LEVEL, 127, 5},
+        [RC5_F_KIT] = {RC5_CHOICE, 6, 0}, [RC5_F_1SHOT] = {RC5_CHOICE, 1, 0}, [RC5_F_FILL] = {RC5_CHOICE, 1, 1},
+        [RC5_F_VARIATION] = {RC5_CHOICE, 1, 0}, [RC5_F_PART1] = {RC5_CHOICE, 1, 1}, [RC5_F_PART2] = {RC5_CHOICE, 1, 1},
+        [RC5_F_PART3] = {RC5_CHOICE, 1, 1}, [RC5_F_PART4] = {RC5_CHOICE, 1, 0}, [RC5_F_VAR_CHANGE] = {RC5_CHOICE, 1, 0},
+        [RC5_F_REC_ACTION] = {RC5_CHOICE, 1, 1}, [RC5_F_DUB_MODE] = {RC5_CHOICE, 1, 0}, [RC5_F_AUTO_REC] = {RC5_CHOICE, 1, 0},
+        [RC5_F_TRK_START] = {RC5_CHOICE, 1, 0}, [RC5_F_TRK_STOP] = {RC5_CHOICE, 2, 0}, [RC5_F_RHY_START] = {RC5_CHOICE, 2, 0},
+        [RC5_F_RHY_END] = {RC5_CHOICE, 2, 1}, [RC5_F_REC_COUNT] = {RC5_CHOICE, 1, 0}, [RC5_F_PLAY_COUNT] = {RC5_CHOICE, 1, 0}};
+    return &kinds[function];
+}
 
 /* The settings: places in set[]. The order is stored on the pedal. */
 enum { RC5_S_PRESS, RC5_S_HOLD, /* of A, then B, C and D */
        RC5_S_AB = 2 * RC5_SWITCHES, RC5_S_CD, RC5_S_KNOB_2, RC5_S_KNOB_3, RC5_S_KNOB_4, RC5_S_PEDAL,
        RC5_S_PAIR, /* how long to wait for the second switch of a pair, in 10 ms */
-       RC5_S_CHANNEL, RC5_SETTINGS };
+       RC5_S_CHANNEL, RC5_S_CC, /* the functions of CC#80 to 87 */ RC5_SETTINGS = RC5_S_CC + RC5_CCS };
+#define RC5_OLD_SETTINGS RC5_S_CC /* 0.1.2 and 0.1.3 stored these, with other numbers for the knobs */
 
-/* The setup menu: switches A-D choose a page, and each knob changes its own column. */
-enum { RC5_PAGE_PRESS, RC5_PAGE_HOLD, RC5_PAGE_PAIRS, RC5_PAGE_KNOBS, RC5_PAGES };
+/* The setup menu: switches A-D choose a page, and each knob changes its own column. Pressing D
+ * again goes on to the pages for CC#80-83 and CC#84-87. */
+enum { RC5_PAGE_PRESS, RC5_PAGE_HOLD, RC5_PAGE_PAIRS, RC5_PAGE_KNOBS, RC5_PAGE_CC_80, RC5_PAGE_CC_84, RC5_PAGES };
 
 /* A switch on its way */
 enum { RC5_IDLE, RC5_PAIRING, RC5_HOLDING, RC5_UNDECIDED, RC5_FINISHED };
@@ -73,8 +109,8 @@ typedef struct {
     uint16_t bpm;     /* as tapped, 40-300, or 0: the RC-5's own is unknown */
     uint32_t tapped;  /* when, in ms */
     uint8_t sent;     /* the function sent last, RC5_F_UP for any memory, or RC5_F_OFF */
-    uint8_t knob;     /* value on the screen: its place in value[] + 1, 0 none */
-    uint8_t value[RC5_VALUES]; /* as last sent, or RC5_NONE: the RC-5 has its own */
+    uint8_t knob;     /* the function whose value is on the screen, or RC5_F_OFF */
+    uint8_t value[RC5_FUNCTIONS]; /* as last sent, or RC5_NONE: the RC-5 has its own */
     uint8_t phase[RC5_SWITCHES];
     uint32_t down[RC5_SWITCHES]; /* when each switch was pressed, in ms */
     uint32_t turned;  /* when knob 1 last moved or the clear question opened */
@@ -98,18 +134,31 @@ static inline uint8_t rc5_midi(uint16_t message, uint8_t channel, uint8_t midi[2
     midi[0][2] = message & 0x7f;
     midi[1][2] = 0; /* the release; right away, because holding has other functions on the RC-5 */
     *size = 3;
-    return control < RC5_CC_LEVELS ? 2 : 1;
+    return message & 0x80 ? 2 : 1;
 }
 
-static inline uint8_t rc5_lowest(uint8_t item)
+/* The controller that has this function, or 0 */
+static inline uint8_t rc5_cc(const rc5_t *s, uint8_t function)
 {
-    return item == RC5_S_PAIR ? 3 : 0;
+    uint8_t i;
+    for (i = 0; i < RC5_CCS; ++i) if (s->set[RC5_S_CC + i] == function) return RC5_CC_FIRST + i;
+    return 0;
 }
 
-static inline uint8_t rc5_highest(uint8_t item)
+/* Can it be sent? */
+static inline uint8_t rc5_ready(const rc5_t *s, uint8_t function)
 {
-    return item < RC5_S_KNOB_2 ? RC5_FUNCTIONS - 1 : item < RC5_S_PEDAL ? RC5_VALUES :
-           item == RC5_S_PEDAL ? RC5_V_RHYTHM + 1 : 15; /* the pair time, 150 ms, and the channel */
+    return rc5_kind(function)->kind == RC5_OWN || rc5_cc(s, function);
+}
+
+/* Can this setting have this function? */
+static inline uint8_t rc5_fits(uint8_t item, uint8_t function)
+{
+    uint8_t kind = rc5_kind(function)->kind;
+    if (function == RC5_F_OFF) return 1;
+    if (item >= RC5_S_CC) return kind != RC5_OWN;
+    if (item < RC5_S_KNOB_2) return kind != RC5_LEVEL;
+    return kind == RC5_LEVEL || kind == RC5_CHOICE;
 }
 
 /* Is this stored setup usable? */
@@ -117,15 +166,29 @@ static inline uint8_t rc5_valid(const uint8_t *set)
 {
     uint8_t i;
     for (i = 0; i < RC5_SETTINGS; ++i) {
-        if (set[i] < rc5_lowest(i) || set[i] > rc5_highest(i)) return 0;
+        if (i == RC5_S_PAIR ? set[i] < 3 || set[i] > 15 : i == RC5_S_CHANNEL ? set[i] > 15 :
+            set[i] >= RC5_FUNCTIONS || !rc5_fits(i, set[i])) return 0;
     }
     return 1;
+}
+
+/* Take over a setup of 0.1.2 or 0.1.3. set[] holds the standard one. Returns 0 if it is unusable. */
+static inline uint8_t rc5_upgrade(uint8_t *set, const uint8_t *old)
+{
+    static const uint8_t knobs[4] = {RC5_F_OFF, RC5_F_TRK_LEVEL1, RC5_F_RHY_LEVEL1, RC5_F_PATTERN};
+    uint8_t i;
+    for (i = 0; i < RC5_OLD_SETTINGS; ++i) {
+        if (i < RC5_S_KNOB_2 || i > RC5_S_PEDAL) set[i] = old[i];
+        else if (old[i] < 4) set[i] = knobs[old[i]];
+        else return 0;
+    }
+    return rc5_valid(set);
 }
 
 static inline void rc5_forget(rc5_t *s)
 {
     uint8_t i;
-    for (i = 0; i < RC5_VALUES; ++i) s->value[i] = RC5_NONE;
+    for (i = 0; i < RC5_FUNCTIONS; ++i) s->value[i] = RC5_NONE;
     s->knob = 0;
     s->bpm = 0;
     s->beats = RC5_NONE;
@@ -135,7 +198,8 @@ static inline void rc5_init(rc5_t *s)
 {
     static const uint8_t standard[RC5_SETTINGS] = {
         RC5_F_PLAY, RC5_F_OFF, RC5_F_STOP, RC5_F_CLEAR, RC5_F_TAP, RC5_F_RHYTHM, RC5_F_UNDO, RC5_F_OFF,
-        RC5_F_UP, RC5_F_DOWN, RC5_V_LOOP + 1, RC5_V_RHYTHM + 1, RC5_V_PATTERN + 1, RC5_V_LOOP + 1, 6, 0};
+        RC5_F_UP, RC5_F_DOWN, RC5_F_TRK_LEVEL1, RC5_F_RHY_LEVEL1, RC5_F_PATTERN, RC5_F_TRK_LEVEL1, 6, 0,
+        RC5_F_PLAY, RC5_F_CLEAR, RC5_F_UNDO, RC5_F_RHYTHM, RC5_F_TAP, RC5_F_TRK_LEVEL1, RC5_F_RHY_LEVEL1, RC5_F_PATTERN};
     uint8_t i;
 
     for (i = 0; i < RC5_SETTINGS; ++i) s->set[i] = standard[i];
@@ -196,7 +260,7 @@ static inline uint16_t rc5_tap(rc5_t *s, uint32_t now)
     s->tapped = now;
     if (s->beats == RC5_NONE || beat > RC5_BEAT_MS) {
         s->beats = 0;
-        return RC5_SWITCH(RC5_CC_TAP);
+        return RC5_SWITCH(rc5_cc(s, RC5_F_TAP));
     }
     beat = 16 * (beat < 100 ? 100 : beat);
     off = beat > s->beat ? beat - s->beat : s->beat - beat;
@@ -205,7 +269,7 @@ static inline uint16_t rc5_tap(rc5_t *s, uint32_t now)
     if (s->beats < 7) s->beats++;
     beat = (16 * 60000u + s->beat / 2) / s->beat;
     s->bpm = (uint16_t)(beat < 40 ? 40 : beat > 300 ? 300 : beat);
-    return RC5_SWITCH(RC5_CC_TAP);
+    return RC5_SWITCH(rc5_cc(s, RC5_F_TAP));
 }
 
 /* The tempo page, for a switch that has TAP TEMPO as its hold function. Sends nothing yet. */
@@ -222,8 +286,14 @@ static inline void rc5_open_tempo(rc5_t *s, uint8_t i, uint32_t now)
 /* Carry out a function. Returns what to send. */
 static inline uint16_t rc5_run(rc5_t *s, uint8_t function, uint32_t now)
 {
-    static const uint8_t cc[RC5_FUNCTIONS] = {[RC5_F_PLAY] = RC5_CC_PLAY, [RC5_F_UNDO] = RC5_CC_UNDO,
-                                              [RC5_F_RHYTHM] = RC5_CC_RHYTHM};
+    const rc5_kind_t *kind = rc5_kind(function);
+    uint8_t value;
+
+    if (!rc5_ready(s, function)) { /* no controller has it: only say so */
+        s->knob = s->failed = 0;
+        s->sent = function;
+        return 0;
+    }
     switch (function) {
     case RC5_F_OFF:
         return 0;
@@ -248,7 +318,13 @@ static inline uint16_t rc5_run(rc5_t *s, uint8_t function, uint32_t now)
     default:
         s->knob = s->failed = 0;
         s->sent = function;
-        return function == RC5_F_STOP ? RC5_STOP : function == RC5_F_START ? RC5_START : RC5_SWITCH(cc[function]);
+        if (function == RC5_F_STOP) return RC5_STOP;
+        if (function == RC5_F_START) return RC5_START;
+        if (function == RC5_F_TEMPO_UP || function == RC5_F_TEMPO_DOWN) s->bpm = 0;
+        if (kind->kind == RC5_BUTTON) return RC5_SWITCH(rc5_cc(s, function));
+        value = s->value[function] == RC5_NONE ? kind->start : s->value[function];
+        s->value[function] = value >= kind->top ? 0 : value + 1;
+        return RC5_CC(rc5_cc(s, function), s->value[function]);
     }
 }
 
@@ -257,7 +333,8 @@ static inline uint16_t rc5_run(rc5_t *s, uint8_t function, uint32_t now)
 static inline uint8_t rc5_urgent(uint8_t function)
 {
     return function == RC5_F_PLAY || function == RC5_F_STOP || function == RC5_F_START ||
-           function == RC5_F_TAP || function == RC5_F_RHYTHM;
+           function == RC5_F_TAP || function == RC5_F_RHYTHM || function == RC5_F_RHY_PLAY ||
+           function == RC5_F_RHY_STOP || function == RC5_F_REVERSE;
 }
 
 /* It is not a pair. */
@@ -278,14 +355,26 @@ static inline uint8_t rc5_setting(uint8_t page, uint8_t column)
 {
     static const uint8_t other[2][4] = {{RC5_S_AB, RC5_S_CD, RC5_S_PAIR, RC5_S_CHANNEL},
                                         {RC5_S_PEDAL, RC5_S_KNOB_2, RC5_S_KNOB_3, RC5_S_KNOB_4}};
-    return page < RC5_PAGE_PAIRS ? (uint8_t)(2 * column + page) : other[page - RC5_PAGE_PAIRS][column];
+    return page >= RC5_PAGE_CC_80 ? (uint8_t)(RC5_S_CC + 4 * (page - RC5_PAGE_CC_80) + column) :
+           page < RC5_PAGE_PAIRS ? (uint8_t)(2 * column + page) : other[page - RC5_PAGE_PAIRS][column];
 }
 
+/* To the next choice. Switches and knobs only get functions that a controller has. The list for the
+ * controllers is long, so there a faster turn goes further. */
 static inline void rc5_setup_turn(rc5_t *s, uint8_t column, int by)
 {
     uint8_t item = rc5_setting(s->page, column);
-    int to = s->set[item] + (by > 0 ? 1 : -1);
-    if (to >= rc5_lowest(item) && to <= rc5_highest(item)) s->set[item] = (uint8_t)to;
+    int step = by > 0 ? 1 : -1, count = item >= RC5_S_CC ? by * step : 1, to = s->set[item] + step;
+
+    if (item == RC5_S_PAIR || item == RC5_S_CHANNEL) {
+        if (to >= (item == RC5_S_PAIR ? 3 : 0) && to <= 15) s->set[item] = (uint8_t)to;
+        return;
+    }
+    for (; count && to >= 0 && to < RC5_FUNCTIONS; to += step) {
+        if (!rc5_fits(item, (uint8_t)to) || (item < RC5_S_CC && !rc5_ready(s, (uint8_t)to))) continue;
+        s->set[item] = (uint8_t)to;
+        --count;
+    }
 }
 
 static inline void rc5_open_setup(rc5_t *s)
@@ -294,6 +383,7 @@ static inline void rc5_open_setup(rc5_t *s)
     rc5_finish(s);
     s->knob = s->failed = 0;
     s->tempo = 0;
+    s->sent = RC5_F_OFF;
     s->page = RC5_PAGE_PRESS;
     s->setup = 1;
 }
@@ -307,7 +397,7 @@ static inline uint16_t rc5_down(rc5_t *s, uint8_t i, uint32_t now)
     s->phase[i] = RC5_FINISHED;
     s->down[i] = now;
     if (s->setup) {
-        s->page = i;
+        s->page = i < RC5_D || s->page < RC5_PAGE_KNOBS || s->page == RC5_PAGES - 1 ? i : s->page + 1;
         return 0;
     }
     if (s->clearing) {
@@ -315,7 +405,7 @@ static inline uint16_t rc5_down(rc5_t *s, uint8_t i, uint32_t now)
         s->clearing = 0;
         if (i == RC5_B) return 0;
         s->sent = RC5_F_CLEAR;
-        return RC5_SWITCH(RC5_CC_CLEAR);
+        return RC5_SWITCH(rc5_cc(s, RC5_F_CLEAR));
     }
     if (s->browsing && i < RC5_C) {
         if (i == RC5_A) return rc5_load(s, s->shown);
@@ -365,7 +455,7 @@ static inline uint16_t rc5_wait(rc5_t *s, uint32_t now)
         } else if ((s->phase[i] == RC5_HOLDING || s->phase[i] == RC5_UNDECIDED) &&
                    (uint32_t)(now - s->down[i]) >= RC5_HOLD_MS) {
             s->phase[i] = RC5_FINISHED;
-            if (s->set[2 * i + RC5_S_HOLD] == RC5_F_TAP) rc5_open_tempo(s, i, now);
+            if (s->set[2 * i + RC5_S_HOLD] == RC5_F_TAP && rc5_cc(s, RC5_F_TAP)) rc5_open_tempo(s, i, now);
             else message = rc5_run(s, s->set[2 * i + RC5_S_HOLD], now);
         }
         if (message) return message;
@@ -373,14 +463,21 @@ static inline uint16_t rc5_wait(rc5_t *s, uint32_t now)
     return 0;
 }
 
-static inline uint16_t rc5_value(rc5_t *s, uint8_t which, uint8_t value, uint32_t now)
+static inline uint16_t rc5_value(rc5_t *s, uint8_t function, uint8_t value, uint32_t now)
 {
-    s->knob = which + 1;
+    s->knob = function;
     s->moved = now;
     s->failed = 0;
-    if (s->value[which] == value) return 0; /* at the end */
-    s->value[which] = value;
-    return RC5_CC(RC5_CC_LEVELS + which, value);
+    if (!rc5_ready(s, function) || s->value[function] == value) return 0; /* or at the end */
+    s->value[function] = value;
+    return RC5_CC(rc5_cc(s, function), value);
+}
+
+/* The last value a knob or pedal sends. A choice goes on past its last option, on purpose: how the
+ * RC-5 divides the values is not published, and this way they can all be tried. */
+static inline uint8_t rc5_top(uint8_t function)
+{
+    return rc5_kind(function)->kind == RC5_LEVEL ? rc5_kind(function)->top : 127;
 }
 
 /* Knobs 1-4. Knob 1 only changes the screen; switch A then loads. The real values are unknown
@@ -388,7 +485,7 @@ static inline uint16_t rc5_value(rc5_t *s, uint8_t which, uint8_t value, uint32_
  * 100 out of 200, and the pattern at the first. */
 static inline uint16_t rc5_turn(rc5_t *s, uint8_t knob, int by, uint32_t now)
 {
-    uint8_t which, high = 127;
+    uint8_t which;
     int to;
 
     if (knob < 1 || knob > 4 || s->clearing) return 0;
@@ -406,14 +503,10 @@ static inline uint16_t rc5_turn(rc5_t *s, uint8_t knob, int by, uint32_t now)
         return 0;
     }
     which = s->set[RC5_S_KNOB_2 + knob - 2];
-    if (!which--) return 0;
-    if (which == RC5_V_PATTERN) {
-        high = RC5_PATTERN_MAX;
-        by = by > 0 ? 1 : -1;
-    }
-    to = s->value[which] != RC5_NONE ? s->value[which] : which == RC5_V_PATTERN ? 0 : 64;
-    to += by;
-    return rc5_value(s, which, (uint8_t)(to < 0 ? 0 : to > high ? high : to), now);
+    if (which == RC5_F_OFF) return 0;
+    if (which == RC5_F_PATTERN || rc5_kind(which)->kind == RC5_CHOICE) by = by > 0 ? 1 : -1;
+    to = (s->value[which] != RC5_NONE ? s->value[which] : rc5_kind(which)->start) + by;
+    return rc5_value(s, which, (uint8_t)(to < 0 ? 0 : to > rc5_top(which) ? rc5_top(which) : to), now);
 }
 
 /* The expression pedal, 0-127. */
@@ -421,8 +514,9 @@ static inline uint16_t rc5_pedal(rc5_t *s, uint8_t value, uint32_t now)
 {
     uint8_t which = s->set[RC5_S_PEDAL];
 
-    if (s->setup || s->clearing || !which || value == s->value[which - 1]) return 0;
-    return rc5_value(s, which - 1, value, now);
+    if (s->setup || s->clearing || which == RC5_F_OFF || !rc5_ready(s, which)) return 0;
+    value = (uint8_t)(value * (rc5_top(which) + 1) / 128);
+    return value == s->value[which] ? 0 : rc5_value(s, which, value, now);
 }
 
 /* What goes away by itself. Sends nothing. */

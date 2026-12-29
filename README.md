@@ -24,7 +24,7 @@ Fender Mustang Micro Plus.
 | CC#80 FUNC | TRK PLY/STP |
 | CC#81 FUNC | TRK CLEAR |
 | CC#82 FUNC | TRK UND/RED |
-| CC#83 FUNC | RHYTHM P/S |
+| CC#83 FUNC | RHYTHM P/S (the RC-5's manual spells it RHYHTM P/S) |
 | CC#84 FUNC | TAP TEMPO |
 | CC#85 FUNC | TRK LEVEL1 |
 | CC#86 FUNC | RHYTHM LEV1 |
@@ -60,13 +60,40 @@ The tiles above the switches always show what you chose.
 | B | HOLD | hold A | hold B | hold C | hold D |
 | C | PAIRS | A + B | C + D | pair time | MIDI channel |
 | D | KNOBS | expression pedal | knob 2 | knob 3 | knob 4 |
+| D again | CC 80 | CC#80 | CC#81 | CC#82 | CC#83 |
+| D again | CC 84 | CC#84 | CC#85 | CC#86 | CC#87 |
 
 ![Setup: what a press of A, B, C and D does](site/screen-setup.png) ![Setup: what holding them does](site/screen-setup-hold.png)
 
-- Switches and pairs: OFF, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, -1, +10, -10, START ALL
+- Switches and pairs: OFF, STOP, MEMORY +1, -1, +10, -10, START ALL, and the switch functions on the CC pages.
+- Knobs and expression pedal: OFF, and the levels and options on the CC pages.
 - TAP TEMPO as a **hold** function opens the tempo page, below.
-- Knobs: OFF, loop level, rhythm level, pattern. Expression pedal: OFF, loop level, rhythm level.
 - Pair time: 30 to 150 ms, normally 60. MIDI channel: 1 to 16.
+
+### More RC-5 functions: the CC pages
+
+The RC-5 listens to eight controllers, CC#80 to CC#87, so eight of its functions can be used at a time.
+To use another one, for example TRK REVERSE instead of PATTERN:
+
+1. EDIT, then **D** until the page says CC 84. Turn knob 4 (CC 87) until the small line says TRK REVERSE.
+2. Press **A** for the PRESS page and turn a knob until its switch says REVERS. **EDIT** saves.
+3. On the RC-5, set SETUP > CONTROL > CC#87 FUNC to the same: TRK REVERSE.
+
+![Setup: the functions of CC 80 to 83](site/screen-setup-cc.png)
+
+| For | Functions, named as on the RC-5 |
+| --- | --- |
+| Switches | TRK PLY/STP, TRK CLEAR, TRK UND/RED, TRK REVERSE, TAP TEMPO, TEMPO UP, TEMPO DOWN, RHYTHM P/S, RHYTHM PLAY, RHYTHM STOP |
+| Knobs, pedal | TRK LEVEL1/2, RHYTHM LEV1/2, MEMORY LEV1/2, PATTERN, REVERB, TONE LOW, TONE HIGH, FADE TIME |
+| Both | KIT, TRK 1SHOT, RHY FILL, VARIATION, RHY PART1-4, VAR.CHANGE, REC ACTION, DUB MODE, AUTO REC, TRK START, TRK STOP, RHY START, RHY STOP, REC COUNT, PLAY COUNT |
+
+- **NO CC** means that no controller has this function, so nothing is sent.
+- **The "both" functions are untested.** A switch steps through the options and sends 0, 1, 2 and so on, which is
+  how Roland documents PATTERN. BOSS doesn't publish the values of the others. If a switch does nothing, put the
+  function on a knob: that sends every value from 0 to 127 and shows it, so you can see where the RC-5 reacts.
+- The pedal can't read the RC-5. After a memory change it assumes the RC-5's factory settings, so the first press of
+  such a switch may send what is already set.
+- TRK START, TRK STOP, RHY START and RHY STOP choose *how* the loop or rhythm starts and stops. They don't start or stop it.
 
 ### Tempo page
 
@@ -109,6 +136,8 @@ Tap the same switch in time: every tap goes to the RC-5 at once, and from the se
 | REC/PLAY, clear, undo/redo, rhythm, tap | CC 80-84, value 127 and then 0 |
 | Loop level, rhythm level | CC 85, 86, value 0-127 |
 | Rhythm pattern | CC 87, value 0-74 |
+
+The CC pages of the setup menu change what CC 80-87 are used for.
 
 ## Install
 

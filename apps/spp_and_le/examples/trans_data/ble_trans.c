@@ -569,7 +569,8 @@ u16 trans_comm_connected_handle_get(void)
 #define MD400_VM_BT_ENABLE_ID  104
 #define MD400_VM_PEDAL_MODE_ID 105
 #define MD400_VM_PEDAL_CAL_ID  106
-#define MD400_VM_RC5_ID      110 /* 109 holds the channel of the 8-Step firmware and of 0.1.1 */
+#define MD400_VM_RC5_ID      111
+#define MD400_VM_RC5_OLD_ID  110 /* of 0.1.2 and 0.1.3; 109 is the 8-Step firmware's and 0.1.1's */
 
 enum {
     MD400_PEDAL_MODE_EXP = 0,
@@ -7453,11 +7454,11 @@ static void md400_daw_timer_tick(void *priv)
  * There, double-press EDIT: MIDI -> PEDAL -> RC-5. */
 #define MD400_RC5_RECORD (RC5_SETTINGS + 3) /* 'R', version, settings, sum */
 
-static u8 md400_rc5_sum(const u8 *record)
+static u8 md400_rc5_sum(const u8 *record, u8 size)
 {
     u8 i, sum = 0x5a;
 
-    for (i = 0; i < MD400_RC5_RECORD - 1; i++) {
+    for (i = 0; i < size - 1; i++) {
         sum = (u8)(sum * 3 + record[i]);
     }
     return sum;
@@ -7467,11 +7468,17 @@ static void md400_rc5_load(void)
 {
     static u8 record[MD400_RC5_RECORD];
 
+    static const u8 old = RC5_OLD_SETTINGS + 3;
+
     rc5_init(&md400_rc5);
     if ((syscfg_read(MD400_VM_RC5_ID, record, sizeof(record)) == (int)sizeof(record)) &&
-        (record[0] == 'R') && (record[1] == 1) &&
-        (record[MD400_RC5_RECORD - 1] == md400_rc5_sum(record)) && rc5_valid(record + 2)) {
+        (record[0] == 'R') && (record[1] == 2) &&
+        (record[MD400_RC5_RECORD - 1] == md400_rc5_sum(record, MD400_RC5_RECORD)) && rc5_valid(record + 2)) {
         memcpy(md400_rc5.set, record + 2, RC5_SETTINGS);
+    } else if ((syscfg_read(MD400_VM_RC5_OLD_ID, record, old) == (int)old) &&
+               (record[0] == 'R') && (record[1] == 1) && (record[old - 1] == md400_rc5_sum(record, old)) &&
+               !rc5_upgrade(md400_rc5.set, record + 2)) {
+        rc5_init(&md400_rc5);
     }
     memcpy(md400_rc5_saved, md400_rc5.set, RC5_SETTINGS);
 }
@@ -7482,9 +7489,9 @@ static void md400_rc5_save_now(void)
     static u8 record[MD400_RC5_RECORD];
 
     record[0] = 'R';
-    record[1] = 1;
+    record[1] = 2;
     memcpy(record + 2, md400_rc5.set, RC5_SETTINGS);
-    record[MD400_RC5_RECORD - 1] = md400_rc5_sum(record);
+    record[MD400_RC5_RECORD - 1] = md400_rc5_sum(record, MD400_RC5_RECORD);
     if (syscfg_write(MD400_VM_RC5_ID, record, sizeof(record)) == (int)sizeof(record)) {
         memcpy(md400_rc5_saved, record + 2, RC5_SETTINGS);
     } else {
