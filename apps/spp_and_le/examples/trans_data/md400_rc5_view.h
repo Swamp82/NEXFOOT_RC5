@@ -190,7 +190,9 @@ static const char *r5_name(uint8_t function, uint8_t which)
         [RC5_F_RHY_START] = {"R.STRT", "RHYTHM: WHEN", "RHY START", "RHY START"},
         [RC5_F_RHY_END] = {"R.END", "RHYTHM: WHEN", "RHY STOP", "RHY STOP"},
         [RC5_F_REC_COUNT] = {"REC.CT", "COUNT-IN", "REC COUNT", "REC COUNT"},
-        [RC5_F_PLAY_COUNT] = {"PLY.CT", "COUNT-IN", "PLAY COUNT", "PLAY COUNT"}};
+        [RC5_F_PLAY_COUNT] = {"PLY.CT", "COUNT-IN", "PLAY COUNT", "PLAY COUNT"},
+        [RC5_F_MEM_INC] = {"M.INC", "RC-5 MEMORY", "MEMORY INC", "MEMORY INC"},
+        [RC5_F_MEM_DEC] = {"M.DEC", "RC-5 MEMORY", "MEMORY DEC", "MEMORY DEC"}};
     return names[function][which];
 }
 

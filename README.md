@@ -83,10 +83,13 @@ To use another one, for example TRK REVERSE instead of PATTERN:
 
 | For | Functions, named as on the RC-5 |
 | --- | --- |
-| Switches | TRK PLY/STP, TRK CLEAR, TRK UND/RED, TRK REVERSE, TAP TEMPO, TEMPO UP, TEMPO DOWN, RHYTHM P/S, RHYTHM PLAY, RHYTHM STOP |
+| Switches | TRK PLY/STP, TRK CLEAR, TRK UND/RED, TRK REVERSE, TAP TEMPO, TEMPO UP, TEMPO DOWN, RHYTHM P/S, RHYTHM PLAY, RHYTHM STOP, MEMORY INC, MEMORY DEC |
 | Knobs, pedal | TRK LEVEL1/2, RHYTHM LEV1/2, MEMORY LEV1/2, PATTERN, REVERB, TONE LOW, TONE HIGH, FADE TIME |
 | Both | KIT, TRK 1SHOT, RHY FILL, VARIATION, RHY PART1-4, VAR.CHANGE, REC ACTION, DUB MODE, AUTO REC, TRK START, TRK STOP, RHY START, RHY STOP, REC COUNT, PLAY COUNT |
 
+- The CC pages list the functions in the order of the RC-5's manual. Its second TRK REVERSE is left out.
+- MEMORY INC and MEMORY DEC let the RC-5 choose the next memory. MEMORY +1 and -1 do the same without using a CC, and
+  the number on the screen is then sure to be right.
 - **NO CC** means that no controller has this function, so nothing is sent.
 - **The "both" functions are untested.** A switch steps through the options and sends 0, 1, 2 and so on, which is
   how Roland documents PATTERN. BOSS doesn't publish the values of the others. If a switch does nothing, put the

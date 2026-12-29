@@ -42,7 +42,7 @@ enum { RC5_F_OFF, RC5_F_PLAY, RC5_F_STOP, RC5_F_CLEAR, RC5_F_UNDO, RC5_F_TAP, RC
        RC5_F_REVERSE, RC5_F_1SHOT, RC5_F_RHY_PLAY, RC5_F_RHY_STOP, RC5_F_TEMPO_UP, RC5_F_TEMPO_DOWN,
        RC5_F_FILL, RC5_F_VARIATION, RC5_F_PART1, RC5_F_PART2, RC5_F_PART3, RC5_F_PART4, RC5_F_VAR_CHANGE,
        RC5_F_REC_ACTION, RC5_F_DUB_MODE, RC5_F_AUTO_REC, RC5_F_TRK_START, RC5_F_TRK_STOP,
-       RC5_F_RHY_START, RC5_F_RHY_END, RC5_F_REC_COUNT, RC5_F_PLAY_COUNT, RC5_FUNCTIONS };
+       RC5_F_RHY_START, RC5_F_RHY_END, RC5_F_REC_COUNT, RC5_F_PLAY_COUNT, RC5_F_MEM_INC, RC5_F_MEM_DEC, RC5_FUNCTIONS };
 
 /* How they are sent */
 enum { RC5_OWN,    /* without a CC */
@@ -64,6 +64,7 @@ static inline const rc5_kind_t *rc5_kind(uint8_t function)
         [RC5_F_PLAY] = {RC5_BUTTON, 0, 0}, [RC5_F_CLEAR] = {RC5_BUTTON, 0, 0}, [RC5_F_UNDO] = {RC5_BUTTON, 0, 0},
         [RC5_F_TAP] = {RC5_BUTTON, 0, 0}, [RC5_F_RHYTHM] = {RC5_BUTTON, 0, 0}, [RC5_F_REVERSE] = {RC5_BUTTON, 0, 0},
         [RC5_F_RHY_PLAY] = {RC5_BUTTON, 0, 0}, [RC5_F_RHY_STOP] = {RC5_BUTTON, 0, 0},
+        [RC5_F_MEM_INC] = {RC5_BUTTON, 0, 0}, [RC5_F_MEM_DEC] = {RC5_BUTTON, 0, 0},
         [RC5_F_TEMPO_UP] = {RC5_BUTTON, 0, 0}, [RC5_F_TEMPO_DOWN] = {RC5_BUTTON, 0, 0},
         [RC5_F_TRK_LEVEL1] = {RC5_LEVEL, 127, 64}, [RC5_F_TRK_LEVEL2] = {RC5_LEVEL, 127, 127},
         [RC5_F_RHY_LEVEL1] = {RC5_LEVEL, 127, 64}, [RC5_F_RHY_LEVEL2] = {RC5_LEVEL, 127, 127},
@@ -320,6 +321,11 @@ static inline uint16_t rc5_run(rc5_t *s, uint8_t function, uint32_t now)
         s->sent = function;
         if (function == RC5_F_STOP) return RC5_STOP;
         if (function == RC5_F_START) return RC5_START;
+        if (function == RC5_F_MEM_INC || function == RC5_F_MEM_DEC) { /* the RC-5 chooses: ours is a guess */
+            rc5_forget(s);
+            if (s->loaded != RC5_NONE) s->loaded = rc5_wrap(s->loaded, function == RC5_F_MEM_INC ? 1 : -1);
+            rc5_stop_browsing(s);
+        }
         if (function == RC5_F_TEMPO_UP || function == RC5_F_TEMPO_DOWN) s->bpm = 0;
         if (kind->kind == RC5_BUTTON) return RC5_SWITCH(rc5_cc(s, function));
         value = s->value[function] == RC5_NONE ? kind->start : s->value[function];
@@ -359,20 +365,38 @@ static inline uint8_t rc5_setting(uint8_t page, uint8_t column)
            page < RC5_PAGE_PAIRS ? (uint8_t)(2 * column + page) : other[page - RC5_PAGE_PAIRS][column];
 }
 
+/* The setup menu's order: OFF, the RC-5's list exactly as in its manual, then what needs no CC. */
+static inline uint8_t rc5_listed(uint8_t place)
+{
+    static const uint8_t order[RC5_FUNCTIONS] = {RC5_F_OFF,
+        RC5_F_PLAY, RC5_F_CLEAR, RC5_F_UNDO, RC5_F_REVERSE, RC5_F_TRK_LEVEL1, RC5_F_TRK_LEVEL2, RC5_F_TAP,
+        RC5_F_TEMPO_UP, RC5_F_TEMPO_DOWN, RC5_F_RHYTHM, RC5_F_RHY_PLAY, RC5_F_RHY_STOP, RC5_F_RHY_LEVEL1,
+        RC5_F_RHY_LEVEL2, RC5_F_MEM_INC, RC5_F_MEM_DEC, RC5_F_MEM_LEVEL1, RC5_F_MEM_LEVEL2, RC5_F_1SHOT,
+        RC5_F_REC_ACTION, RC5_F_DUB_MODE, RC5_F_AUTO_REC, RC5_F_TRK_START, RC5_F_TRK_STOP, RC5_F_FADE_TIME,
+        RC5_F_REVERB, RC5_F_PATTERN, RC5_F_VARIATION, RC5_F_VAR_CHANGE, RC5_F_KIT, RC5_F_RHY_START,
+        RC5_F_RHY_END, RC5_F_REC_COUNT, RC5_F_PLAY_COUNT, RC5_F_FILL, RC5_F_PART1, RC5_F_PART2, RC5_F_PART3,
+        RC5_F_PART4, RC5_F_TONE_LOW, RC5_F_TONE_HIGH,
+        RC5_F_STOP, RC5_F_UP, RC5_F_DOWN, RC5_F_UP_10, RC5_F_DOWN_10, RC5_F_START};
+    return order[place];
+}
+
 /* To the next choice. Switches and knobs only get functions that a controller has. The list for the
  * controllers is long, so there a faster turn goes further. */
 static inline void rc5_setup_turn(rc5_t *s, uint8_t column, int by)
 {
     uint8_t item = rc5_setting(s->page, column);
     int step = by > 0 ? 1 : -1, count = item >= RC5_S_CC ? by * step : 1, to = s->set[item] + step;
+    uint8_t function;
 
     if (item == RC5_S_PAIR || item == RC5_S_CHANNEL) {
         if (to >= (item == RC5_S_PAIR ? 3 : 0) && to <= 15) s->set[item] = (uint8_t)to;
         return;
     }
-    for (; count && to >= 0 && to < RC5_FUNCTIONS; to += step) {
-        if (!rc5_fits(item, (uint8_t)to) || (item < RC5_S_CC && !rc5_ready(s, (uint8_t)to))) continue;
-        s->set[item] = (uint8_t)to;
+    for (to = 0; rc5_listed((uint8_t)to) != s->set[item];) to++;
+    for (to += step; count && to >= 0 && to < RC5_FUNCTIONS; to += step) {
+        function = rc5_listed((uint8_t)to);
+        if (!rc5_fits(item, function) || (item < RC5_S_CC && !rc5_ready(s, function))) continue;
+        s->set[item] = function;
         --count;
     }
 }

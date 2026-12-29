@@ -342,7 +342,7 @@ int main(void)
             }
             if (by < 0) IS(s.set[item], item == RC5_S_PAIR ? 3 : 0);
         }
-        IS(count, item >= RC5_S_CC ? 39 : item == RC5_S_CHANNEL ? 15 : item == RC5_S_PAIR ? 12 : item < RC5_S_KNOB_2 ? 11 : 3);
+        IS(count, item >= RC5_S_CC ? 41 : item == RC5_S_CHANNEL ? 15 : item == RC5_S_PAIR ? 12 : item < RC5_S_KNOB_2 ? 11 : 3);
         for (k = 0; k < 20; ++k) rc5_turn(&s, (uint8_t)(column + 1), -5, 0);
         IS(s.set[item], item == RC5_S_PAIR ? 3 : 0);
         for (k = 0; k < RC5_SETTINGS; ++k) if (k != item) IS(s.set[k], before[k]);
@@ -355,8 +355,13 @@ int main(void)
     IS((tap(RC5_D), s.page), RC5_PAGE_KNOBS);
     tap(RC5_D);
     IS(rc5_setting(s.page, 0), RC5_S_CC);
-    IS(rc5_turn(&s, 1, 3, 0), 0); /* a fast turn: 3 further, over the functions that need no CC */
-    IS(s.set[RC5_S_CC], RC5_F_TAP);
+    IS(rc5_turn(&s, 1, 3, 0), 0); /* a fast turn: 3 further, in the RC-5's order */
+    IS(s.set[RC5_S_CC], RC5_F_REVERSE);
+    for (i = 0; i < RC5_FUNCTIONS; ++i) { /* the list has every function once */
+        int k, times = 0;
+        for (k = 0; k < RC5_FUNCTIONS; ++k) times += rc5_listed((uint8_t)k) == i;
+        IS(times, 1);
+    }
     IS(rc5_setting(RC5_PAGE_PRESS, 3), 2 * RC5_D + RC5_S_PRESS);
     IS(rc5_setting(RC5_PAGE_HOLD, 1), 2 * RC5_B + RC5_S_HOLD);
     IS(rc5_setting(RC5_PAGE_KNOBS, 1), RC5_S_KNOB_2);
@@ -414,6 +419,23 @@ int main(void)
             }
         }
     }
+
+    /* MEMORY INC and DEC: the RC-5 changes the memory, and the number here follows. */
+    rc5_init(&s);
+    s.set[RC5_S_CC + 7] = s.set[2 * RC5_D + RC5_S_PRESS] = RC5_F_MEM_INC;
+    IS(tap(RC5_D), RC5_SWITCH(87));
+    IS(s.loaded, RC5_NONE); /* still unknown */
+    rc5_load(&s, 98);
+    rc5_turn(&s, 2, 1, t);
+    IS(tap(RC5_D), RC5_SWITCH(87));
+    IS(s.loaded, 99);
+    IS(s.shown, 99);
+    IS(s.value[RC5_F_TRK_LEVEL1], RC5_NONE);
+    IS(tap(RC5_D), RC5_SWITCH(87));
+    IS(s.shown, 1);
+    s.set[RC5_S_CC + 7] = s.set[2 * RC5_D + RC5_S_PRESS] = RC5_F_MEM_DEC;
+    IS(tap(RC5_D), RC5_SWITCH(87));
+    IS(s.shown, 99);
 
     /* A function that no controller has sends nothing, and neither asks nor opens a page. */
     rc5_init(&s);

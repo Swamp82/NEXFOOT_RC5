@@ -89,7 +89,8 @@ int main(void)
         static const u8 page_of[2] = {RC5_PAGE_CC_80, RC5_PAGE_PRESS}; int n, f = 0, q;
         static char name[32];
         rc5_open_setup(&v.s);
-        for (n = 0; n < 4; ++n) { for (q = 0, f = 1; f < RC5_FUNCTIONS; ++f) if (rc5_fits(RC5_S_CC, (u8)f) && q++ == i * 4 + n) break;
+        for (n = 0; n < 4; ++n) { for (q = 1; q < RC5_FUNCTIONS; ++q) if (q == i * 4 + n + 1) break;
+            f = q < RC5_FUNCTIONS ? rc5_listed((u8)q) : RC5_FUNCTIONS; if (f < RC5_FUNCTIONS && !rc5_fits(RC5_S_CC, (u8)f)) f = RC5_FUNCTIONS;
             v.s.set[RC5_S_CC + n] = f < RC5_FUNCTIONS ? (u8)f : 0; v.s.set[2 * n] = f < RC5_FUNCTIONS && rc5_fits(0, (u8)f) ? (u8)f : 0; }
         if (!v.s.set[RC5_S_CC]) break;
         for (n = 0; n < 2; ++n) { v.s.page = page_of[n]; sprintf(name, "all-%02d-%d.ppm", i, n); show(name); }
