@@ -29,10 +29,12 @@
 
 typedef struct {
     uint8_t valid, dots, red, channel, page;
-    uint8_t segments[2];
+    uint8_t segments[3];
     uint16_t ink;
     const char *title, *status[2];
     uint8_t value;
+    uint8_t tempo; /* the tempo page */
+    uint16_t bpm;
     uint8_t setup, setup_page, setting[4]; /* the setup menu */
 } rc5_drawn_t;
 
@@ -60,7 +62,7 @@ static void r5_segment(uint16_t x, uint16_t y, uint8_t segment, uint16_t color)
 
 static void r5_digit(rc5_drawn_t *d, uint8_t which, uint8_t digit, uint16_t ink, uint8_t all)
 {
-    static const uint8_t shapes[11] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x40}; /* and - */
+    static const uint8_t shapes[12] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f, 0x40, 0}; /* and -, dark */
     uint8_t now = shapes[digit], i;
 
     for (i = 0; i < 7; ++i) {
@@ -183,7 +185,7 @@ static __attribute__((noinline)) void r5_setting(uint8_t column, uint8_t item, u
         small = kinds[value];
     } else {
         big = value ? r5_short(value) : "OFF";
-        small = r5_more(value);
+        small = value == RC5_F_TAP && item < RC5_S_AB && (item & 1) ? "SHOWS BPM" : r5_more(value);
     }
     x = (uint16_t)(column * 80 + 2);
     R5_FILL(x, 58, 76, 46, R5_TILE);
@@ -235,6 +237,39 @@ static __attribute__((noinline)) void r5_assigned(uint8_t i, uint8_t press, uint
     r5_tile(i, r5_short(press), hold ? text : r5_more(press), press || hold ? R5_BLUE : R5_TILE);
 }
 
+/* Three digits: the tempo as tapped, or dashes. */
+static __attribute__((noinline)) void r5_tempo(rc5_drawn_t *d, const rc5_view_t *v)
+{
+    static const char *const switches[RC5_SWITCHES] = {"TAP A", "TAP B", "TAP C", "TAP D"};
+    static uint8_t i, own, all, digit;
+    static uint16_t bpm;
+
+    own = v->s.tempo - 1;
+    bpm = v->s.bpm;
+    all = !d->valid;
+    r5_header(d, v, v->leaving ? "KEEP HOLDING " : "TAP TEMPO    ");
+    if (all || bpm != d->bpm) {
+        for (i = 0; i < 3; ++i) {
+            digit = (uint8_t)(i == 0 ? bpm / 100 : i == 1 ? bpm / 10 % 10 : bpm % 10);
+            if (!bpm) digit = 10;
+            else if (!i && !digit) digit = 11;
+            r5_digit(d, i, digit, R5_RED, all);
+        }
+    }
+    if (all) {
+        R5_TEXT(250, 32, "BPM", 3, 2, R5_WHITE, R5_BLACK);
+        R5_TEXT(250, 113, switches[own], 5, 2, R5_AMBER, R5_BLACK);
+        for (i = 0; i < RC5_SWITCHES; ++i) {
+            if (i == own) r5_tile(i, "TAP", "TEMPO", R5_AMBER);
+            else if (i == (own ^ 1)) r5_tile(i, "BACK", "", R5_BLUE);
+            else r5_assigned(i, v->s.set[2 * i + RC5_S_PRESS], v->s.set[2 * i + RC5_S_HOLD]);
+        }
+    }
+    d->bpm = bpm;
+    d->ink = R5_RED;
+    d->valid = 1;
+}
+
 static __attribute__((noinline)) void r5_pair(uint16_t y, const char *switches, uint8_t function)
 {
     static char text[12];
@@ -254,10 +289,15 @@ static void rc5_paint(rc5_drawn_t *d, const rc5_view_t *v)
     static uint8_t page, value, i, all;
     static uint16_t ink;
 
-    if (d->setup != v->s.setup) d->valid = 0;
+    if (d->setup != v->s.setup || d->tempo != v->s.tempo) d->valid = 0;
     d->setup = v->s.setup;
+    d->tempo = v->s.tempo;
     if (v->s.setup) {
         r5_setup(d, v);
+        return;
+    }
+    if (v->s.tempo) {
+        r5_tempo(d, v);
         return;
     }
     all = !d->valid;

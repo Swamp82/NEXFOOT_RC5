@@ -64,8 +64,21 @@ The tiles above the switches always show what you chose.
 ![Setup: what a press of A, B, C and D does](site/screen-setup.png) ![Setup: what holding them does](site/screen-setup-hold.png)
 
 - Switches and pairs: OFF, REC/PLAY, STOP, CLEAR, UNDO/REDO, TAP TEMPO, RHYTHM, MEMORY +1, -1, +10, -10, START ALL
+- TAP TEMPO as a **hold** function opens the tempo page, below.
 - Knobs: OFF, loop level, rhythm level, pattern. Expression pedal: OFF, loop level, rhythm level.
 - Pair time: 30 to 150 ms, normally 60. MIDI channel: 1 to 16.
+
+### Tempo page
+
+![Tempo page: 120 BPM](site/screen-tempo.png)
+
+Set a switch's **hold** to TAP TEMPO, on the HOLD page of the setup menu. Holding it then opens this page.
+Tap the same switch in time: every tap goes to the RC-5 at once, and from the second one the pedal shows the BPM.
+
+- The switch beside it (A and B, or C and D) goes back. The other two do what they always do, so you can go
+  straight on to REC/PLAY. A knob or EDIT also closes the page, and so do 5 seconds without a tap.
+- The BPM comes from your taps, because the pedal can't read the RC-5. The RC-5 works out its own tempo, which
+  can differ a little. The page shows `---` until you have tapped twice, and again after a memory change.
 
 ### Good to know
 

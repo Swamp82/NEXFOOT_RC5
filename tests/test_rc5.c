@@ -187,6 +187,76 @@ int main(void)
     IS(rc5_wait(&s, t + 2000), 0);
     IS(rc5_up(&s, RC5_A, t + 2000), 0);
 
+    /* Hold TAP TEMPO: a page where that switch taps at once and the BPM is shown. */
+    rc5_init(&s);
+    s.set[2 * RC5_C + RC5_S_HOLD] = RC5_F_TAP;
+    s.set[2 * RC5_C + RC5_S_PRESS] = RC5_F_UNDO;
+    t = 5000;
+    IS(hold(RC5_C), 0); /* opening is not a tap */
+    IS(s.tempo, RC5_C + 1);
+    IS(s.bpm, 0);
+    for (i = 0; i < 12; ++i) { /* 120 BPM, with the clock's 10 ms steps */
+        IS(rc5_down(&s, RC5_C, t + 10u * (i % 2)), RC5_SWITCH(84));
+        IS(rc5_wait(&s, t + 80), 0);
+        IS(rc5_up(&s, RC5_C, t + 100), 0);
+        if (!i) IS(s.bpm, 0);
+        if (i > 3) IS(s.bpm >= 119 && s.bpm <= 121, 1);
+        t += 500;
+    }
+    for (i = 0; i < 2; ++i) rc5_down(&s, RC5_C, t += 1000), rc5_up(&s, RC5_C, t);
+    IS(s.bpm, 60); /* a new tempo counts at once, not averaged with the old one */
+    rc5_down(&s, RC5_C, t += RC5_BEAT_MS + 1), rc5_up(&s, RC5_C, t);
+    IS(s.bpm, 60); /* a pause: the first tap of a new count */
+    rc5_down(&s, RC5_C, t += 400), rc5_up(&s, RC5_C, t);
+    IS(s.bpm, 150);
+    rc5_down(&s, RC5_C, t), rc5_up(&s, RC5_C, t); /* no time at all */
+    IS(s.bpm, 300);
+    rc5_down(&s, RC5_C, t += RC5_BEAT_MS), rc5_up(&s, RC5_C, t);
+    IS(s.bpm, 40);
+    IS(rc5_pedal(&s, 90, t), RC5_CC(85, 90)); /* the pedal goes on */
+    IS(s.tempo, RC5_C + 1);
+    rc5_tick(&s, t + RC5_TEMPO_MS - 1);
+    IS(s.tempo, RC5_C + 1);
+    rc5_tick(&s, t + RC5_TEMPO_MS);
+    IS(s.tempo, 0);
+    IS(tap(RC5_C), RC5_SWITCH(82)); /* its press function again */
+    hold(RC5_C);
+    IS(tap(RC5_D), 0); /* back */
+    IS(s.tempo, 0);
+    hold(RC5_C);
+    IS(tap(RC5_A), RC5_SWITCH(80)); /* the other two do what they always do */
+    IS(s.tempo, 0);
+    hold(RC5_C);
+    IS(pair(RC5_A, RC5_B, 10), RC5_PC(1));
+    IS(s.tempo, 0);
+    IS(s.bpm, 0); /* a memory has its own tempo */
+    hold(RC5_C);
+    IS(hold(RC5_B), 0);
+    IS(s.clearing, 1);
+    IS(s.tempo, 0);
+    IS(tap(RC5_B), 0);
+    hold(RC5_C);
+    IS(rc5_turn(&s, 3, 1, t), RC5_CC(86, 65));
+    IS(s.tempo, 0);
+    hold(RC5_C);
+    rc5_turn(&s, 1, 1, t);
+    IS(s.browsing, 1);
+    IS(s.tempo, 0);
+    hold(RC5_C);
+    IS(s.browsing, 0);
+    rc5_open_setup(&s);
+    IS(s.tempo, 0);
+    for (i = 0; i < RC5_SWITCHES; ++i) { /* on every switch */
+        rc5_init(&s);
+        s.set[2 * i + RC5_S_HOLD] = RC5_F_TAP;
+        s.set[2 * i + RC5_S_PRESS] = RC5_F_OFF;
+        hold((uint8_t)i);
+        IS(s.tempo, i + 1);
+        IS(tap((uint8_t)i), RC5_SWITCH(84));
+        IS(tap((uint8_t)(i ^ 1)), 0);
+        IS(s.tempo, 0);
+    }
+
     /* Browsing sends nothing until A, B goes back, and it times out. */
     rc5_init(&s);
     rc5_turn(&s, 1, 5, 100);

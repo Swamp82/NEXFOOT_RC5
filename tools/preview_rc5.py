@@ -49,7 +49,7 @@ static void show(const char *file)
 }
 int main(void)
 {
-    int i, k; uint32_t t = 0;
+    int i, k, tempos = 0; uint32_t t = 0;
     memset(screen, 0x55, sizeof(screen));
 #define TAP(n) (rc5_down(&v.s, n, t), rc5_up(&v.s, n, t))
 #define PAIR(a, b) (rc5_down(&v.s, a, t), rc5_down(&v.s, b, t), rc5_up(&v.s, a, t), rc5_up(&v.s, b, t))
@@ -79,12 +79,22 @@ int main(void)
     rc5_turn(&v.s, 4, 1, t); show("setup-pairs-changed.ppm");
     TAP(RC5_D); show("setup-knobs.ppm");
     v.leaving = 1; show("setup-leaving.ppm"); v.leaving = 0;
-    v.s.setup = 0; v.dots = 1; v.red = 1;
+    v.s.setup = 0;
+    v.s.set[2 * RC5_C + RC5_S_HOLD] = RC5_F_TAP;
+    rc5_open_setup(&v.s); TAP(RC5_B); show("setup-hold-tempo.ppm"); v.s.setup = 0;
+    HOLD(RC5_C); show("tempo-open.ppm");
+    for (i = 0; i < 5; ++i) { t += 500; TAP(RC5_C); show(i ? "screen-tempo.ppm" : "tempo-first.ppm"); }
+    for (i = 0; i < 5; ++i) { t += 690; TAP(RC5_C); show("tempo-87.ppm"); }
+    v.leaving = 1; show("tempo-leaving.ppm"); v.leaving = 0;
+    TAP(RC5_D); show("tempo-closed.ppm");
+    v.dots = 1; v.red = 1;
+    rc5_open_setup(&v.s); show(""); /* assignments only ever change in the setup menu */
     v.s.set[0] = RC5_F_UNDO; v.s.set[1] = RC5_F_CLEAR; v.s.set[2] = RC5_F_UP_10; v.s.set[3] = RC5_F_DOWN_10;
-    v.s.set[4] = RC5_F_RHYTHM; v.s.set[5] = RC5_F_OFF; v.s.set[6] = RC5_F_OFF; v.s.set[7] = RC5_F_START;
+    v.s.set[4] = RC5_F_RHYTHM; v.s.set[5] = RC5_F_OFF; v.s.set[6] = RC5_F_TAP; v.s.set[7] = RC5_F_START;
     v.s.set[8] = RC5_F_RHYTHM; v.s.set[9] = RC5_F_OFF;
-    show("other-setup.ppm");
+    v.s.setup = 0; show("other-setup.ppm");
     /* every order of states, checked but not kept */
+    rc5_open_setup(&v.s); show(""); v.s.set[2 * RC5_D + RC5_S_HOLD] = RC5_F_TAP; v.s.setup = 0;
     for (i = 0; i < 8000; ++i) {
         k = (i * 7919 + i / 13) % 11;
         t += (uint32_t)(i % 7 * 40);
@@ -99,8 +109,10 @@ int main(void)
         rc5_wait(&v.s, t);
         if (i % 5 == 0) rc5_tick(&v.s, t);
         if (!rc5_valid(v.s.set)) { printf("invalid setup\n"); bad = 1; }
+        tempos += v.s.tempo && v.s.bpm;
         show("");
     }
+    if (!tempos) { printf("the tempo page was never seen\n"); bad = 1; }
     if (outside) printf("%d pixels outside the screen\n", outside);
     return bad || outside;
 }

@@ -17,6 +17,8 @@
 #define RC5_HOLD_MS     900
 #define RC5_BROWSE_MS   8000  /* a memory that was dialled but not loaded is dropped after this */
 #define RC5_CLEAR_MS    10000 /* the clear question closes by itself, so a later step on A can't clear */
+#define RC5_TEMPO_MS    5000  /* the tempo page closes this long after the last tap */
+#define RC5_BEAT_MS     1600  /* a longer pause starts a new count; 40 BPM is 1500 */
 #define RC5_KNOB_MS     1500  /* how long a knob's value stays on the screen */
 #define RC5_PATTERN_MAX 74    /* the last one, Blank, in Roland's table for the RC-5 */
 
@@ -65,6 +67,11 @@ typedef struct {
     uint8_t page;     /* its page */
     uint8_t failed;   /* the setup could not be stored */
     uint8_t clearing; /* asking whether to clear the loop */
+    uint8_t tempo;    /* the tempo page is open: the switch that taps, + 1 */
+    uint8_t beats;    /* how many beats are in the average, or RC5_NONE before the first tap */
+    uint16_t beat;    /* their average length in 1/16 ms */
+    uint16_t bpm;     /* as tapped, 40-300, or 0: the RC-5's own is unknown */
+    uint32_t tapped;  /* when, in ms */
     uint8_t sent;     /* the function sent last, RC5_F_UP for any memory, or RC5_F_OFF */
     uint8_t knob;     /* value on the screen: its place in value[] + 1, 0 none */
     uint8_t value[RC5_VALUES]; /* as last sent, or RC5_NONE: the RC-5 has its own */
@@ -120,6 +127,8 @@ static inline void rc5_forget(rc5_t *s)
     uint8_t i;
     for (i = 0; i < RC5_VALUES; ++i) s->value[i] = RC5_NONE;
     s->knob = 0;
+    s->bpm = 0;
+    s->beats = RC5_NONE;
 }
 
 static inline void rc5_init(rc5_t *s)
@@ -137,9 +146,10 @@ static inline void rc5_init(rc5_t *s)
     rc5_forget(s);
     s->loaded = RC5_NONE;
     s->shown = 1;
-    s->browsing = s->setup = s->page = s->failed = s->clearing = 0;
+    s->browsing = s->setup = s->page = s->failed = s->clearing = s->tempo = 0;
     s->sent = RC5_F_OFF;
-    s->turned = s->moved = 0;
+    s->turned = s->moved = s->tapped = 0;
+    s->beat = 0;
 }
 
 static inline uint8_t rc5_wrap(uint8_t memory, int by)
@@ -176,11 +186,44 @@ static inline uint16_t rc5_step(rc5_t *s, int by)
     return rc5_load(s, s->loaded == RC5_NONE ? 1 : rc5_wrap(s->loaded, by));
 }
 
+/* Tap the tempo and work out the BPM: the average of the last beats, up to 8. After a pause, or
+ * when a beat is a quarter longer or shorter than the average, the count starts again. */
+static inline uint16_t rc5_tap(rc5_t *s, uint32_t now)
+{
+    uint32_t beat = (uint32_t)(now - s->tapped), off;
+
+    s->sent = RC5_F_TAP;
+    s->tapped = now;
+    if (s->beats == RC5_NONE || beat > RC5_BEAT_MS) {
+        s->beats = 0;
+        return RC5_SWITCH(RC5_CC_TAP);
+    }
+    beat = 16 * (beat < 100 ? 100 : beat);
+    off = beat > s->beat ? beat - s->beat : s->beat - beat;
+    if (4 * off > s->beat) s->beats = 0;
+    s->beat = (uint16_t)((s->beat * (uint32_t)s->beats + beat) / (s->beats + 1u));
+    if (s->beats < 7) s->beats++;
+    beat = (16 * 60000u + s->beat / 2) / s->beat;
+    s->bpm = (uint16_t)(beat < 40 ? 40 : beat > 300 ? 300 : beat);
+    return RC5_SWITCH(RC5_CC_TAP);
+}
+
+/* The tempo page, for a switch that has TAP TEMPO as its hold function. Sends nothing yet. */
+static inline void rc5_open_tempo(rc5_t *s, uint8_t i, uint32_t now)
+{
+    rc5_stop_browsing(s);
+    rc5_finish(s);
+    s->knob = s->failed = 0;
+    s->beats = RC5_NONE;
+    s->tempo = i + 1;
+    s->turned = now;
+}
+
 /* Carry out a function. Returns what to send. */
 static inline uint16_t rc5_run(rc5_t *s, uint8_t function, uint32_t now)
 {
     static const uint8_t cc[RC5_FUNCTIONS] = {[RC5_F_PLAY] = RC5_CC_PLAY, [RC5_F_UNDO] = RC5_CC_UNDO,
-                                              [RC5_F_TAP] = RC5_CC_TAP, [RC5_F_RHYTHM] = RC5_CC_RHYTHM};
+                                              [RC5_F_RHYTHM] = RC5_CC_RHYTHM};
     switch (function) {
     case RC5_F_OFF:
         return 0;
@@ -199,6 +242,9 @@ static inline uint16_t rc5_run(rc5_t *s, uint8_t function, uint32_t now)
         s->clearing = 1;
         s->turned = now;
         return 0;
+    case RC5_F_TAP:
+        s->knob = s->failed = 0;
+        return rc5_tap(s, now);
     default:
         s->knob = s->failed = 0;
         s->sent = function;
@@ -247,6 +293,7 @@ static inline void rc5_open_setup(rc5_t *s)
     rc5_stop_browsing(s);
     rc5_finish(s);
     s->knob = s->failed = 0;
+    s->tempo = 0;
     s->page = RC5_PAGE_PRESS;
     s->setup = 1;
 }
@@ -274,6 +321,15 @@ static inline uint16_t rc5_down(rc5_t *s, uint8_t i, uint32_t now)
         if (i == RC5_A) return rc5_load(s, s->shown);
         rc5_stop_browsing(s);
         return 0;
+    }
+    if (s->tempo) { /* its own switch taps, at once; the one beside it only goes back */
+        if (i == s->tempo - 1) {
+            s->turned = now;
+            return rc5_tap(s, now);
+        }
+        pair = i == ((s->tempo - 1) ^ 1);
+        s->tempo = 0;
+        if (pair) return 0;
     }
     pair = s->set[i < RC5_C ? RC5_S_AB : RC5_S_CD];
     if (pair == RC5_F_OFF) return rc5_single(s, i, now);
@@ -309,7 +365,8 @@ static inline uint16_t rc5_wait(rc5_t *s, uint32_t now)
         } else if ((s->phase[i] == RC5_HOLDING || s->phase[i] == RC5_UNDECIDED) &&
                    (uint32_t)(now - s->down[i]) >= RC5_HOLD_MS) {
             s->phase[i] = RC5_FINISHED;
-            message = rc5_run(s, s->set[2 * i + RC5_S_HOLD], now);
+            if (s->set[2 * i + RC5_S_HOLD] == RC5_F_TAP) rc5_open_tempo(s, i, now);
+            else message = rc5_run(s, s->set[2 * i + RC5_S_HOLD], now);
         }
         if (message) return message;
     }
@@ -339,6 +396,7 @@ static inline uint16_t rc5_turn(rc5_t *s, uint8_t knob, int by, uint32_t now)
         rc5_setup_turn(s, knob - 1, by);
         return 0;
     }
+    s->tempo = 0;
     if (knob == 1) {
         if (s->loaded == RC5_NONE && !s->browsing) by = 0; /* start at memory 1 */
         s->shown = rc5_wrap(s->shown, by);
@@ -372,6 +430,7 @@ static inline void rc5_tick(rc5_t *s, uint32_t now)
 {
     if (s->knob && (uint32_t)(now - s->moved) >= RC5_KNOB_MS) s->knob = 0;
     if (s->clearing && (uint32_t)(now - s->turned) >= RC5_CLEAR_MS) s->clearing = 0;
+    if (s->tempo && (uint32_t)(now - s->turned) >= RC5_TEMPO_MS) s->tempo = 0;
     if (s->browsing && (uint32_t)(now - s->turned) >= RC5_BROWSE_MS) rc5_stop_browsing(s);
 }
 

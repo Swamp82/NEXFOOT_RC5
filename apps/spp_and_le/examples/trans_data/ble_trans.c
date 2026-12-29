@@ -7527,7 +7527,7 @@ static void md400_rc5_leave(void)
         return;
     }
     md400_rc5_setup_close();
-    md400_rc5.clearing = 0;
+    md400_rc5.clearing = md400_rc5.tempo = 0;
     rc5_stop_browsing(&md400_rc5);
     memset(md400_rc5.phase, RC5_IDLE, sizeof(md400_rc5.phase));
     md400_rc5_active = 0;
@@ -7609,8 +7609,8 @@ static u8 md400_rc5_edit_key(u8 event)
 {
     if (md400_rc5_active) {
         if (event == MD400_EVENT_EDIT_SHORT) {
-            if (md400_rc5.clearing) {
-                md400_rc5.clearing = 0;
+            if (md400_rc5.clearing || md400_rc5.tempo) {
+                md400_rc5.clearing = md400_rc5.tempo = 0;
             } else if (md400_rc5.setup) {
                 md400_rc5_setup_close();
             } else {
